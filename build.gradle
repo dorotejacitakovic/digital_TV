@@ -1,0 +1,16 @@
+// Zajednička podešavanja za čiste Java module (core, server).
+subprojects {
+    if (name == 'core' || name == 'server') {
+        apply plugin: 'java'
+        repositories { mavenCentral() }
+        dependencies {
+            testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+        tasks.withType(Test).configureEach {
+            useJUnitPlatform()
+            testLogging { events 'passed', 'skipped', 'failed'; exceptionFormat = 'full' }
+        }
+        tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    }
+}

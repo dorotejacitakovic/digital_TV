@@ -1,0 +1,15 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+# Generisani test mediji (veliki fajlovi) – prave se skriptom tools/generate-media
+media/*
+!media/README.md
+# Logovi pokretanja servera
+logs/

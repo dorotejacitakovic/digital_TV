@@ -1,0 +1,50 @@
+plugins { id 'application' }
+
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+application {
+    mainClass = 'm11.server.ServerMain'
+    applicationName = 'm11-server'
+}
+
+def mediaDir = rootProject.file('media')
+
+// gradlew :server:generateMedia [-PmediaDuration=600]
+tasks.register('generateMedia', JavaExec) {
+    group = 'm11'
+    description = 'Generiše test medije (3 kanala × LOW/MEDIUM/HIGH) pomoću FFmpeg-a u folder media/.'
+    classpath = sourceSets.main.runtimeClasspath
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+    mainClass = 'm11.server.media.MediaGenerator'
+    args '--out', mediaDir.absolutePath, '--duration', (project.findProperty('mediaDuration') ?: '600')
+    if (project.hasProperty('ffmpeg')) { args '--ffmpeg', project.property('ffmpeg') }
+    if (project.hasProperty('font')) { args '--font', project.property('font') }
+}
+
+// gradlew :server:verifyMedia
+tasks.register('verifyMedia', JavaExec) {
+    group = 'm11'
+    description = 'Proverava generisane medije (ffprobe + sopstvena provera TS-a) i upisuje media/manifest.txt.'
+    classpath = sourceSets.main.runtimeClasspath
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+    mainClass = 'm11.server.media.MediaVerifier'
+    args '--media', mediaDir.absolutePath
+}
+
+// gradlew :server:runServers [-PpublicHost=10.0.2.2]
+tasks.register('runServers', JavaExec) {
+    group = 'm11'
+    description = 'Pokreće OTT MW REST (8080) i RTSP/RTP (8554) server nad folderom media/.'
+    classpath = sourceSets.main.runtimeClasspath
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+    mainClass = 'm11.server.ServerMain'
+    standardInput = System.in
+    args '--media', mediaDir.absolutePath, '--public-host', (project.findProperty('publicHost') ?: '10.0.2.2')
+}
+
+// Integracioni testovi traže FFmpeg; generišu kratke medije u build/test-media.
+tasks.named('test') {
+    systemProperty 'm11.testMedia', layout.buildDirectory.dir('test-media').get().asFile.absolutePath
+    if (project.hasProperty('ffmpeg')) { systemProperty 'm11.ffmpeg', project.property('ffmpeg') }
+    timeout = java.time.Duration.ofMinutes(10)
+}

@@ -1,0 +1,30 @@
+// M11 – Timeshift preko lokalnog bafera i izbor kvaliteta RTP isporuke
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'digital_TV'
+
+// core   – DTV jezgro (AL) u čistoj Javi: RTSP/RTP, bafer, PAT/PMT parser, stanja (bez Android zavisnosti, TR-012/TR-031)
+// server – simulacioni serveri: SRV-01 OTT MW REST i SRV-02 RTSP/RTP, plus generator test medija
+include 'core', 'server'
+
+// app – Android TV klijent (Application + TIF + Android adapteri). Uključuje se samo kada postoji Android SDK
+// (Android Studio ga automatski upisuje u local.properties), pa se core/server mogu prevoditi i bez SDK-a.
+def localProps = new Properties()
+def lp = file('local.properties')
+if (lp.exists()) { lp.withInputStream { localProps.load(it) } }
+def sdkDir = localProps.getProperty('sdk.dir') ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (sdkDir != null && file('app').exists()) {
+    include 'app'
+}

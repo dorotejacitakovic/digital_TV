@@ -1,0 +1,2 @@
+// DTV jezgro (AL). Java 11 API nivo da bi se isti kod koristio i na Androidu (minSdk 26+).
+tasks.withType(JavaCompile).configureEach { options.release = 11 }

@@ -1,0 +1,284 @@
+# M11 – Uputstvo za pokretanje (Windows + Android Studio + Android TV emulator)
+
+Ovo uputstvo vodi od praznog Windows računara do sistema koji radi: serveri na Windows-u i Android TV aplikacija u emulatoru.
+Svaki korak ima **proveru**, pa se uvek zna da li je korak uspeo pre prelaska na sledeći.
+
+> **Status (Deo 0–2):** serveri, test mediji i skripte su gotovi i testirani.
+> Android aplikacija (`app/`) dolazi u Delu 5. Do tada koraci 1–6 služe da pripremite okruženje
+> i proverite rizike **R01** (TIF na emulatoru) i **R02** (mreža emulator → host). Rezultate tih provera pošaljite meni (korak 10).
+
+---
+
+## 0. Kako delovi sistema komuniciraju
+
+```mermaid
+flowchart LR
+  subgraph HOST["Windows računar (host)"]
+    REST["SRV-01 OTT MW REST<br/>port 8080<br/>JSON: servisi + EPG"]
+    RTSP["SRV-02 RTSP/RTP<br/>port 8554<br/>MPEG-TS u RTP-u"]
+    ADMIN["Admin port 8555<br/>(simulacija prekida)"]
+    MEDIA[("media/*.ts<br/>3 kanala × 3 kvaliteta")]
+    MEDIA --> RTSP
+  end
+  subgraph EMU["Android TV emulator"]
+    APP["M11 Live TV aplikacija<br/>+ TvInputService"]
+  end
+  APP -- "HTTP GET 10.0.2.2:8080" --> REST
+  APP -- "RTSP (TCP) + RTP interleaved<br/>10.0.2.2:8554" --> RTSP
+```
+
+**Važno:** emulator vidi Windows računar na adresi **`10.0.2.2`** (to je posebna adresa emulatora za `127.0.0.1` hosta).
+Zato REST server u lokatorima vraća `rtsp://10.0.2.2:8554/...`. Na samom Windows-u (browser, VLC, ffplay) koristite `127.0.0.1`.
+
+| Port | Server | Čemu služi |
+|---|---|---|
+| 8080 | OTT MW REST (SRV-01) | `GET /api/services`, `GET /api/services/{id}`, `GET /api/epg?from=&to=` |
+| 8554 | RTSP/RTP (SRV-02) | `rtsp://…/ch1/low`, `/ch1/medium`, `/ch1/high` (isto za ch2, ch3) |
+| 8555 | Admin medijskog servera | `/admin/outage?channel=ch1&seconds=10`, `/admin/sessions` |
+
+---
+
+## 1. Jednokratna instalacija
+
+### 1.1 Git
+Preuzmite sa <https://git-scm.com/download/win> i instalirajte sa podrazumevanim opcijama.
+**Provera** (novi PowerShell prozor): `git --version`
+
+### 1.2 Android Studio (u sebi ima i Javu)
+1. Preuzmite Android Studio sa <https://developer.android.com/studio> i instalirajte (opcije: *Android Studio* + *Android Virtual Device*).
+2. Pri prvom pokretanju izaberite **Standard** podešavanje; on preuzima Android SDK u `%LOCALAPPDATA%\Android\Sdk`.
+3. Android Studio sadrži JDK (JetBrains Runtime). Da bi `gradlew` iz komandne linije koristio isti JDK, postavite promenljive (jednom, za vašeg korisnika):
+
+```powershell
+[Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Android\Android Studio\jbr", "User")
+[Environment]::SetEnvironmentVariable("Path", $env:Path + ";C:\Program Files\Android\Android Studio\jbr\bin;$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:LOCALAPPDATA\Android\Sdk\emulator", "User")
+```
+
+Zatvorite i ponovo otvorite PowerShell.
+**Provera:** `java -version` (treba 17 ili novija, obično 21) i `adb version`.
+
+### 1.3 SDK komponente i Android TV image
+U Android Studio-u: **More Actions → SDK Manager** (ili *Settings → Languages & Frameworks → Android SDK*):
+
+- kartica **SDK Platforms**: označite **Android 14.0 (API 34)**;
+- kartica **SDK Tools**: označite **Android SDK Platform-Tools**, **Android Emulator**, **Android SDK Build-Tools**;
+- kliknite **Apply** i prihvatite licence.
+
+Sam TV image se preuzima u koraku 5 pri pravljenju emulatora.
+
+### 1.4 Hardversko ubrzanje emulatora
+Emulator bez ubrzanja radi neupotrebljivo sporo.
+- **Windows 10/11:** *Control Panel → Programs → Turn Windows features on or off* → uključite **Windows Hypervisor Platform**, pa restartujte računar.
+- Ako imate AMD procesor, u SDK Tools može se instalirati i **Android Emulator hypervisor driver**.
+- Virtualizacija (Intel VT-x / AMD-V) mora biti uključena u BIOS-u.
+
+### 1.5 FFmpeg
+```powershell
+winget install --id Gyan.FFmpeg -e
+```
+Zatvorite i ponovo otvorite PowerShell.
+**Provera:** `ffmpeg -version` i `ffprobe -version`.
+(Bez `winget`-a: preuzmite „full build“ sa <https://www.gyan.dev/ffmpeg/builds/>, raspakujte u `C:\ffmpeg` i dodajte `C:\ffmpeg\bin` u Path.)
+
+---
+
+## 2. Preuzimanje koda
+
+Koristite putanju **bez razmaka i bez naših slova** (npr. `C:\m11`), jer neki Android alati imaju problem sa takvim putanjama.
+
+```powershell
+mkdir C:\m11
+cd C:\m11
+git clone https://github.com/dorotejacitakovic/digital_TV.git
+cd digital_TV
+```
+
+**Provera prevođenja i testova servera** (prvi put Gradle preuzima biblioteke, pa traje 1–3 minuta):
+
+```powershell
+.\gradlew.bat :server:test
+```
+
+Na kraju mora da piše `BUILD SUCCESSFUL`. Testovi sami generišu kratke medije FFmpeg-om (8 s), pa FFmpeg mora biti instaliran.
+
+> Ako PowerShell odbije da pokrene skriptu (`running scripts is disabled`), sve `.ps1` skripte pokrećite ovako:
+> `powershell -ExecutionPolicy Bypass -File tools\ime-skripte.ps1`
+
+---
+
+## 3. Generisanje test medija
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1
+```
+
+- Pravi 9 fajlova u `media\` (3 kanala × LOW/MEDIUM/HIGH, petlja od **10 minuta**), oko **2 GB**. Traje **10–25 minuta**, zavisno od procesora.
+- Za brzu probu (1 minut petlje, za par minuta generisanja):
+  `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Duration 60`
+- Na kraju se automatski pokreće provera. Mora da piše **`PROVERA MEDIJA: USPEŠNO`**, a izveštaj je u `media\manifest.txt`
+  (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-004 i O06.
+- Ako FFmpeg nije u Path-u: `... generate-media.ps1 -Ffmpeg "C:\ffmpeg\bin\ffmpeg.exe"`.
+
+---
+
+## 4. Pokretanje servera
+
+U **posebnom** PowerShell prozoru (ostaje otvoren dok radite):
+
+```powershell
+cd C:\m11\digital_TV
+powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1
+```
+
+Treba da vidite spisak kanala i linije `RTSP server sluša na portu 8554` i `OTT MW REST server sluša na portu 8080`.
+Ako Windows Defender Firewall pita za dozvolu za Javu, izaberite **Private networks → Allow**.
+Log se istovremeno upisuje u `logs\servers_<datum>.log`.
+
+### 4.1 Provera sa Windows-a (bez emulatora)
+
+1. **REST** – u browseru otvorite:
+   - <http://127.0.0.1:8080/api/services> → JSON sa 3 kanala i lokatorima `rtsp://10.0.2.2:8554/...`
+   - <http://127.0.0.1:8080/api/epg?serviceId=ch1> → emisije kanala 1 od pre sat vremena do 24 h unapred
+2. **RTSP/RTP** – pustite tok nezavisnim playerom:
+   ```powershell
+   ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high
+   ```
+   ili u VLC-u: *Media → Open Network Stream* → `rtsp://127.0.0.1:8554/ch2/low`
+   (u VLC-u prethodno: *Tools → Preferences → Show settings: All → Input/Codecs → Demuxers → RTP/RTSP → „Use RTP over RTSP (TCP)“*).
+   U kadru se vide naziv kanala, kvalitet i vreme programa, i čuje se ton.
+3. **Zajednički LIVE sat** – otvorite istovremeno `ch1/low` i `ch1/high` u dva ffplay prozora: vreme u kadru je isto (±1 s).
+4. **PAT/PMT nezavisnim alatom** (za poređenje sa tehničkim panelom aplikacije):
+   ```powershell
+   ffprobe -rtsp_transport tcp -show_programs rtsp://127.0.0.1:8554/ch3/medium
+   ```
+
+---
+
+## 5. Android TV emulator
+
+### 5.1 Pravljenje emulatora (AVD) `M11_ATV`
+1. Android Studio → **More Actions → Virtual Device Manager → Create Virtual Device** (ikonica „+“).
+2. Kategorija **TV** → profil **Television (1080p)** → *Next*.
+3. System image: kartica **x86 Images** → **API 34**, *Target* **Android TV** (ne „Google TV“, jer Google TV traži prijavu Google nalogom) → kliknite strelicu za preuzimanje → *Next*.
+4. Naziv: `M11_ATV` → *Finish*.
+5. Pokrenite ga (▶). Prvo podizanje traje 1–3 minuta. Ako se pojavi čarobnjak za podešavanje, prođite ga, a mrežu i nalog preskočite.
+
+> Ako API 34 TV image ne postoji ili TIF na njemu ne radi, isti postupak ponovite sa API 33 ili 31 i zabeležite to (R01).
+
+### 5.2 Tastatura kao daljinski
+U prozoru emulatora: **⋮ (Extended controls) → Settings → General → „Send keyboard shortcuts to“ → Virtual device**.
+Bez toga emulator sam „pojede“ deo tastera. Strelice, ENTER, brojevi i slova tada stižu do aplikacije (R10).
+
+### 5.3 Provera emulatora i TIF-a (rizik R01)
+Dok emulator radi, u PowerShell-u u folderu projekta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\check-env.ps1
+adb shell dumpsys tv_input > logs\R01_dumpsys_tv_input_pre_aplikacije.txt
+adb shell pm list packages | findstr /i "tv"
+```
+
+- `check-env.ps1` upisuje verzije alata, API nivo, fingerprint image-a, TV feature-e i rezoluciju u `logs\env_<datum>.txt`.
+  Očekuje se `feature:android.software.live_tv` i `feature:android.software.leanback`.
+- `dumpsys tv_input` mora da se izvrši bez greške. To znači da TV Input Manager postoji. Pre instalacije naše aplikacije lista ulaza može biti prazna.
+
+---
+
+## 6. Provera mreže emulator → Windows (rizik R02)
+
+Ovo dokazuje da emulator dopire do naših servera, i to pre nego što postoji aplikacija. Serveri moraju biti pokrenuti (korak 4).
+
+```powershell
+# REST iz emulatora
+adb shell "printf 'GET /api/services HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n' | nc -w 5 10.0.2.2 8080"
+
+# RTSP iz emulatora (očekuje se "RTSP/1.0 200 OK" i SDP sa "MP2T/90000")
+adb shell "printf 'DESCRIBE rtsp://10.0.2.2:8554/ch1/low RTSP/1.0\r\nCSeq: 1\r\n\r\n' | nc -q 2 -w 5 10.0.2.2 8554"
+```
+
+Ako `nc` ostane da visi posle odgovora, prekinite ga sa **Ctrl+C**, jer je odgovor već stigao.
+Izlaz sačuvajte (dodajte `> logs\R02_rest.txt`, odnosno `> logs\R02_rtsp.txt` na kraj komande).
+U log prozoru servera pojaviće se `→ DESCRIBE rtsp://10.0.2.2:8554/ch1/low`.
+
+RTP ide **preko iste RTSP TCP veze** (interleaved), pa je za njega dovoljno da TCP prolazi. Preusmeravanje UDP portova
+(`adb emu redir add udp:...`) potrebno je samo ako se kasnije pređe na UDP transport.
+
+---
+
+## 7. Pokretanje Android aplikacije (posle Dela 5)
+
+Kada `app/` bude u repozitorijumu (`git pull`):
+
+### 7.1 Iz Android Studio-a (preporučeno)
+1. **File → Open** → izaberite folder `C:\m11\digital_TV` (koren projekta, **ne** `app`).
+2. Sačekajte **Gradle Sync** (traka na dnu). Android Studio sam pravi `local.properties` sa putanjom do SDK-a; tek tada se modul `app` uključuje u projekat.
+   Ako Sync prijavi grešku o JDK-u: *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* → **jbr-21** (Embedded JDK).
+3. Gore u traci izaberite konfiguraciju **app** i uređaj **M11_ATV**.
+4. Kliknite **Run ▶** (Shift+F10). Aplikacija se prevodi, instalira i pokreće u emulatoru.
+5. Logovi: donji panel **Logcat** → u filter upišite `tag:M11`.
+
+### 7.2 Iz komandne linije (isti rezultat, korisno za skriptu za demonstraciju)
+```powershell
+.\gradlew.bat :app:installDebug
+adb shell monkey -p m11.tv -c android.intent.category.LEANBACK_LAUNCHER 1
+adb logcat -s M11:*
+```
+
+### 7.3 Šta treba da se desi
+1. Aplikacija učita listu kanala sa REST-a i pusti **kanal 1 u MEDIUM kvalitetu** (FR-006, odgovori tačka 19).
+2. U uglu stoje oznake režima (`LIVE`), zaostatka i kvaliteta, a pri promeni kanala pojavljuje se info dijalog na 5 s.
+3. `adb shell dumpsys tv_input` sada prikazuje naš TV ulaz (R01), a `adb shell content query --uri content://android.media.tv/channel`
+   prikazuje 3 objavljena kanala (FR-048).
+
+### 7.4 Tasteri (odgovori, tačka 20)
+
+| Taster | Akcija |
+|---|---|
+| ↑ / ↓ | sledeći / prethodni kanal (1 → 2 → 3 → 1); u dijalogu: navigacija |
+| 0–9, ENTER | direktan izbor kanala; ENTER potvrđuje odmah, inače posle 2 s |
+| L / E / I | lista kanala / EPG / info dijalog |
+| + / − / M | jačina zvuka / mute |
+| P (ili razmak) / V | pauza i nastavak / Go LIVE |
+| Q / T | izbor kvaliteta / tehnički panel (PAT/PMT) |
+| Back / Esc | zatvara dijalog ili poništava unos broja |
+
+---
+
+## 8. Simulacija grešaka (za testove i demonstraciju)
+
+| Šta | Kako | Očekivano u aplikaciji |
+|---|---|---|
+| Prekid medijskog toka kanala 1 na 10 s | browser: <http://127.0.0.1:8555/admin/outage?channel=ch1&seconds=10> | posle 3 s poruka „Nema signala – pokušavam ponovo“, zatim automatski nastavak (FR-044/045) |
+| Prekid svih kanala | `.../admin/outage?channel=all&seconds=10` | isto |
+| REST nedostupan 30 s | <http://127.0.0.1:8080/admin/fail?seconds=30> | poruka o nedostupnosti, a gledanje se nastavlja (FR-043) |
+| Aktivne RTSP sesije | <http://127.0.0.1:8555/admin/sessions> | spisak sesija; posle promene kanala stara sesija nestaje (NFR-005) |
+
+---
+
+## 9. Rešavanje problema
+
+| Simptom | Uzrok / rešenje |
+|---|---|
+| `'gradlew.bat' is not recognized` | Niste u folderu projekta: `cd C:\m11\digital_TV`. |
+| `JAVA_HOME is not set` / `java not found` | Ponovite 1.2 (JAVA_HOME na `...\Android Studio\jbr`) i otvorite novi prozor. |
+| `Nema kataloga ... channels.properties` | Niste generisali medije (korak 3). |
+| `Address already in use` / `BindException` | Serveri već rade u drugom prozoru, ili je port zauzet. Zatvorite stari prozor ili proverite: `netstat -ano \| findstr 8554`. |
+| ffplay radi, a emulator ne dobija odgovor | Koristite `10.0.2.2`, ne `127.0.0.1`. Proverite da li Firewall blokira Javu (*Windows Security → Firewall → Allow an app*). |
+| `FFmpeg nije uspeo` | Pogledajte `media\logs\ffmpeg_*.log`. Za problem sa fontom: `-Font "C:/Windows/Fonts/arial.ttf"`. |
+| Emulator je veoma spor ili se ne pokreće | Uključite Windows Hypervisor Platform (1.4); u AVD podešavanjima *Graphics: Hardware*. |
+| Tasteri ne stižu do aplikacije | Korak 5.2; klikom na ekran emulatora vratite fokus na njega. |
+| Gradle Sync ne vidi modul `app` | Otvorili ste podfolder umesto korena, ili `local.properties` nema `sdk.dir`. |
+
+---
+
+## 10. Šta da mi pošaljete posle koraka 1–6
+
+Ove datoteke zatvaraju rizike R01 i R02 i usmeravaju Deo 5:
+
+1. `logs\env_<datum>.txt` (iz `check-env.ps1`);
+2. `logs\R01_dumpsys_tv_input_pre_aplikacije.txt`;
+3. izlaz obe komande iz koraka 6 (`R02_rest.txt`, `R02_rtsp.txt`);
+4. tačan naziv TV image-a koji ste preuzeli (API nivo, Android TV ili Google TV);
+5. da li `ffplay` pokazuje sliku i zvuk za sva tri kvaliteta (korak 4.1).
+
+Statusi provera se upisuju kao *uspešno / neuspešno / nije izvršeno / nije moguće proveriti*. Logove čuvajte u `tests/results/<ID provere>/`.

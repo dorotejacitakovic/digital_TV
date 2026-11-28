@@ -1,0 +1,60 @@
+# M11 – Timeshift preko lokalnog bafera i izbor kvaliteta RTP isporuke
+
+Android TV IPTV klijent (TIF) u Broadband Managed okruženju: MPEG-TS preko RTP-a na zahtev klijenta,
+sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST servera.
+
+**Uputstvo za pokretanje:** [docs/UPUTSTVO_ZA_POKRETANJE.md](docs/UPUTSTVO_ZA_POKRETANJE.md)
+
+## Struktura
+
+| Folder | Sloj / uloga | Moduli (ID iz arhitekture v0.6) |
+|---|---|---|
+| `server/` | simulacioni serveri na Windows hostu | SRV-01 OTT MW REST, SRV-02 RTSP/RTP, generator i provera test medija |
+| `core/` | AL – DTV jezgro u čistoj Javi, bez Android zavisnosti (TR-012, TR-031, NFR-036) | MW-01…MW-12, XC-01 *(Deo 3–4)* |
+| `app/` | Application + TIF + Android adapteri (PAL granica) | APP-01…03, TIF-01/02, MW-10, MW-13 *(Deo 5–6)* |
+| `tools/` | skripte za generisanje medija, pokretanje servera i zapis verzija | |
+| `media/` | generisani test mediji (nisu u Git-u) | |
+| `docs/` | uputstva i dokumentacija | |
+
+## Status po delovima
+
+| Deo | Sadržaj | Status |
+|---|---|---|
+| 0 | Gradle projekat (`core`, `server`, uslovno `app`) | ✅ gotovo |
+| 1 | Test mediji: 3 kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
+| 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 10 integracionih testova |
+| 3 | Jezgro, mediji: RTSP klijent, RTP prijem, PAT/PMT parser, Timeshift bafer | ⏳ sledeće |
+| 4 | Jezgro, kontrola: IPTV API, SC-01/02/03, Service/EPG Manager, arbitraža, reconnect | ⏳ |
+| 5 | Android PoC: TvInputService + ExoPlayer nad baferom (R01, R04) | ⏳ |
+| 6 | Android UI (MVC): zapper, info, zvuk, EPG, timeshift, kvalitet, tehnički panel | ⏳ |
+| 7 | Demo skripta, rezultati testova, §12–14 i §16, dopuna RTM-a | ⏳ |
+
+## Brzi početak (Windows, PowerShell)
+
+```powershell
+.\gradlew.bat :server:test                                              # testovi servera
+powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1       # test mediji (~2 GB, 10–25 min)
+powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1        # REST :8080, RTSP :8554
+ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high               # provera nezavisnim playerom
+```
+
+## Ugovori prema klijentu
+
+**REST (SRV-01)** – `GET /api/services`:
+```json
+[{"id":"ch1","number":1,"name":"M11 Vesti","programNumber":101,
+  "streams":{"LOW":"rtsp://10.0.2.2:8554/ch1/low","MEDIUM":"rtsp://10.0.2.2:8554/ch1/medium","HIGH":"rtsp://10.0.2.2:8554/ch1/high"}}]
+```
+`GET /api/epg?from=2026-12-03T08:00:00Z&to=2026-12-04T08:00:00Z[&serviceId=ch1]` →
+`[{"id":"ch1-…","serviceId":"ch1","title":"Dnevnik","start":"…Z","end":"…Z","description":"…"}]` (opis može izostati).
+Vreme je u UTC-u (ISO-8601), a klijent ga prikazuje u lokalnoj zoni.
+
+**RTSP/RTP (SRV-02)** – `OPTIONS / DESCRIBE / SETUP / PLAY / TEARDOWN / GET_PARAMETER`; SDP `m=video 0 RTP/AVP 33`, `a=rtpmap:33 MP2T/90000`.
+Transport `RTP/AVP/TCP;unicast;interleaved=0-1` (preporučeno za emulator) ili `RTP/AVP;unicast;client_port=a-b`.
+Isporuka počinje ključnim kadrom na aktuelnoj poziciji zajedničkog LIVE sata, uz ubačene PAT i PMT na početku.
+Svi kvaliteti istog kanala dele isti sat i iste PID-ove (video 0x100, audio 0x101, PMT 0x1000), pa je prelaz između kvaliteta vremenski usklađen.
+RTSP PAUSE se ne koristi, jer je pauza lokalna (D10).
+
+## Poznata ograničenja simulacije
+- Na prelazu petlje (na svakih 10 min) zvuk ima pauzu do ~0,4 s: AAC okviri se ne poklapaju tačno sa trajanjem fajla, pa server odbacuje okvir koji bi se preklopio. Video je neprekidan.
+- Server ne šalje RTCP izveštaje (nisu potrebni za prijem MP2T toka).
