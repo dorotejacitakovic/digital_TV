@@ -49,6 +49,12 @@ public final class MediaRoute implements AutoCloseable {
 
     /** DESCRIBE → SETUP → PLAY (FR-007.02/03); posle povratka RTP paketi teku ka prijemniku. */
     public void open(RtspClient.Transport transport) throws IOException {
+        prepare(transport);
+        start();
+    }
+
+    /** DESCRIBE → SETUP: proverava lokator i uspostavlja transport, bez početka isporuke. */
+    public void prepare(RtspClient.Transport transport) throws IOException {
         rtsp.connect();
         rtsp.describe();
         if (transport == RtspClient.Transport.UDP) {
@@ -60,8 +66,16 @@ public final class MediaRoute implements AutoCloseable {
             });
             rtsp.setupInterleaved();
         }
+    }
+
+    /** PLAY: početak isporuke; potrošači (bafer, parser) moraju biti povezani pre poziva. */
+    public void start() throws IOException {
         receiver.start();
         rtsp.play();
+    }
+
+    public boolean hasSink(TsSink sink) {
+        return receiver.hasSink(sink);
     }
 
     public boolean isClosed() {

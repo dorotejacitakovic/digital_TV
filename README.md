@@ -25,8 +25,8 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | 1 | Test mediji: 3 kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
 | 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 10 integracionih testova |
 | 3 | Jezgro, mediji: RTSP klijent (MW-06), RTP prijem (MW-07), Timeshift bafer (MW-08), PAT/PMT parser (MW-11) | ✅ gotovo, 22 testa (jedinični + integracioni sa serverom); R05 na nivou bafera uspešno |
-| 4 | Jezgro, kontrola: IPTV API, SC-01/02/03, Service/EPG Manager, arbitraža, reconnect | ⏳ sledeće |
-| 5 | Android PoC: TvInputService + ExoPlayer nad baferom (R01, R04) | ⏳ |
+| 4 | Jezgro, kontrola: IPTV API (SC-01), Session Manager (SC-02), Playback Controller (SC-03), Service/EPG Manager, REST klijent, Stream Info, arbitraža, reconnect | ✅ gotovo, 12 integracionih testova API-ja nad pravim serverima |
+| 5 | Android PoC: TvInputService + ExoPlayer nad baferom (R01, R04) | ⏳ sledeće |
 | 6 | Android UI (MVC): zapper, info, zvuk, EPG, timeshift, kvalitet, tehnički panel | ⏳ |
 | 7 | Demo skripta, rezultati testova, §12–14 i §16, dopuna RTM-a | ⏳ |
 
@@ -48,10 +48,24 @@ ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high               # prover
 | `m11.core.buffer` | MW-08 Timeshift bafer | producer–consumer; kapacitet u medijskom vremenu iz PCR-a (TR-027); reproduktivne pozicije = ključni kadrovi; čitanje DATA/WAIT/EXPIRED/CLOSED; promena kvaliteta bez preskoka i ponavljanja kadra (make-before-break, granica G na ključnom kadru) |
 | `m11.core.ts` | MW-11 PSI parser | sopstveno parsiranje PAT/PMT: sekcije kroz više paketa, pointer_field, CRC-32/MPEG-2, verzije, CC prekidi; nazivi stream_type |
 | `m11.core.session` | deo MW-05 | `MediaRoute` = RTSP sesija + RTP prijem za jedan lokator (RouteId) |
-| `m11.core.platform` | MW-13 / XC-01 | ugovori za vreme, tajmere i dijagnostiku; ista logika radi na JVM-u i na Androidu |
+| `m11.core.platform` | MW-13 / XC-01 | ugovori za vreme, tajmere, HTTP i dijagnostiku; ista logika radi na JVM-u i na Androidu |
+
+### Kontrolna logika (Deo 4)
+
+| Paket | Modul | Šta radi |
+|---|---|---|
+| `m11.core.api` | MW-01 IPTV API, SC-01 | fasada za aplikaciju: Ack odmah (ACCEPTED/REJECTED uz razlog), tačno jedan `operationFinished` po zahtevu, potvrđeno stanje (`statusChanged`), obaveštenja; arbitraža: promena servisa ima prioritet, noviji tune zamenjuje stariji, Pause i kvalitet se isključuju, tokom zapping-a Pause/kvalitet se odbijaju (P3) |
+| `m11.core.session` | MW-05 Session Manager, SC-02 | vlasnik rute: zapping (stari kanal radi dok nova RTSP sesija ne krene), globalni kvalitet, promena kvaliteta sa rokom od 5 s i očuvanjem prethodne isporuke pri neuspehu, prekid prijema (3 s) i automatski reconnect (2 s / 10 s) uz očuvan bafer |
+| `m11.core.playback` | MW-09 Playback Controller, SC-03 | LIVE / PAUSED / DELAYED, Resume od pozicije pauze ili od najstarijeg dela uz obaveštenje, Go LIVE bez brisanja bafera, zaostatak i prikazani kvalitet iz PTS-a playera, zvuk 0–100 / mute; `PlayerPort` je ugovor prema ExoPlayer adapteru (MW-10) |
+| `m11.core.service` | MW-02/03/04 | REST klijent (`/api/services`, `/api/epg`), servisna baza (kružni zapping 1→2→3→1, broj → servis), EPG (now/next, oznaka „možda nisu ažurni“, osvežavanje starije od 5 min) |
+| `m11.core.stream` | MW-12 Stream Info | povezuje sopstveni PAT/PMT parser sa aktivnim servisom (provera program_number prema katalogu), „Čekam PAT/PMT…“ / „PAT/PMT nisu primljeni“ posle 5 s, RTP statistika i popunjenost bafera za tehnički panel |
+| `m11.core.model` | API 9.8 | `Service`, `EpgEvent`, `PlaybackStatus`, `StreamInfo`, `Notice`, `ErrorCode`, `M11Config` (sve početne vrednosti iz odgovora na pitanja) |
+
+Sve kontrolne odluke izvršavaju se u jednoj niti middleware-a (event loop), pa je redosled događaja deterministički;
+blokirajući RTSP/HTTP pozivi idu u pozadinske niti, a zastareli rezultati se odbacuju po RequestId/RouteId (FR-046.04).
 
 ```powershell
-.\gradlew.bat test        # svi testovi: server (10) + jezgro (22)
+.\gradlew.bat test        # svi testovi: server (10) + jezgro (34)
 ```
 
 ## Ugovori prema klijentu

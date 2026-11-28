@@ -291,6 +291,34 @@ public final class TimeshiftBuffer implements TsSink {
         }
     }
 
+    /**
+     * Nastavak iste sesije novom rutom posle prekida prijema (SC-02 M10): sadržaj se ne briše, a nova ruta počinje
+     * novi segment. Deo programa koji nedostaje između tokova označava se granicom kao kod promene kvaliteta (t. 18).
+     */
+    public void continueWithRoute(long routeId, Quality quality) {
+        lock.lock();
+        try {
+            cand = null;
+            activeRoute = routeId;
+            activeSegment = new Segment(writeOffset, routeId, quality);
+            segments.add(activeSegment);
+            activePmtPid = -1;
+            lastPcr = -1;
+            diag.i(TAG, "nastavak sesije rutom " + routeId + " (" + quality + ") od " + writeOffset);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public long activeRoute() {
+        lock.lock();
+        try {
+            return activeRoute;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Odbacuje kandidata (neuspeh ili otkazivanje promene kvaliteta, FR-037.03); bafer ostaje netaknut. */
     public void abortCandidate() {
         lock.lock();
@@ -615,6 +643,52 @@ public final class TimeshiftBuffer implements TsSink {
                 if (!ptsAfter(keys.pts(k), pts)) best = keys.offset(k);
             }
             return best;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private int keyForPts(long pts) {
+        int best = -1;
+        for (int k = 0; k < keys.size(); k++) {
+            if (!ptsAfter(keys.pts(k), pts)) best = k; else break;
+        }
+        return best;
+    }
+
+    /**
+     * Zaostatak za LIVE ivicom za kadar sa datim PTS-om (pozicija prikaza playera), u ms (FR-029.01/03).
+     * Vreme kadra = vreme poslednjeg ključnog kadra ≤ pts + razlika PTS-ova. -1 ako pts nije u baferu.
+     */
+    public long lagMsForPts(long pts) {
+        lock.lock();
+        try {
+            int k = keyForPts(pts);
+            if (k < 0) return -1;
+            long t = keys.time(k) + ((pts - keys.pts(k)) & PTS_MASK);
+            return Math.max(0, (timeline90k - t) / 90);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Segment kadra sa datim PTS-om – kvalitet koji se stvarno prikazuje (FR-034.01/02), ili null. */
+    public Segment segmentForPts(long pts) {
+        lock.lock();
+        try {
+            int k = keyForPts(pts);
+            return k < 0 ? null : segmentAt(keys.offset(k));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Pozicija ključnog kadra na ili pre kadra sa datim PTS-om (pozicija pauze), ili -1. */
+    public long playableForPtsOrOldest(long pts) {
+        lock.lock();
+        try {
+            int k = keyForPts(pts);
+            return k >= 0 ? keys.offset(k) : -1;
         } finally {
             lock.unlock();
         }

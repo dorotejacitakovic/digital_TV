@@ -58,6 +58,10 @@ public final class RtpReceiver {
         sinks.add(sink);
     }
 
+    public boolean hasSink(TsSink sink) {
+        return sinks.contains(sink);
+    }
+
     public void removeSink(TsSink sink) {
         sinks.remove(sink);
     }

@@ -14,3 +14,6 @@ tasks.named('test') {
     if (project.hasProperty('ffmpeg')) { systemProperty 'm11.ffmpeg', project.property('ffmpeg') }
     timeout = java.time.Duration.ofMinutes(10)
 }
+tasks.named('test') {
+    if (project.hasProperty('verbose')) { systemProperty 'm11.verbose', 'true'; testLogging.showStandardStreams = true }
+}
