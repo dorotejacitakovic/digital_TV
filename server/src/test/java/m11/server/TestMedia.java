@@ -11,7 +11,7 @@ import java.nio.file.Paths;
 
 /** Kratki test mediji (8 s, 1 kanal) generisani FFmpeg-om jednom po pokretanju testova. */
 final class TestMedia {
-    static final int DURATION = 8;
+    static final int DURATION = 20; // dovoljno dugo da audio PES-ovi imaju različita trajanja (regresija zvuka)
     private static ChannelCatalog catalog;
 
     private TestMedia() {}

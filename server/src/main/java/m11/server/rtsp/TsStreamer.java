@@ -129,6 +129,7 @@ final class TsStreamer implements Runnable {
                     flush();
                     loop++;
                     loopDelta90k = loop * clock.durationMs * 90;
+                    audioAfterWrap = true;
                     ch.position(0);
                     Log.i(TAG, label + ": nova petlja " + loop);
                 }
@@ -143,9 +144,14 @@ final class TsStreamer implements Runnable {
         }
     }
 
-    /** Poslednji poslati audio PTS i da li se tekući audio PES odbacuje (preklapanje na granici petlje). */
+    /**
+     * Prelaz petlje: AAC okviri se ne poklapaju tačno sa trajanjem fajla, pa se audio PES-ovi nove petlje koji bi
+     * se vremenski preklopili sa već poslatim zvukom odbacuju – ali SAMO neposredno posle prelaza petlje.
+     * (Ranija verzija je proveru radila stalno i odbacivala svaki PES kraći od prethodnog: ~15 % zvuka nedostajalo.)
+     */
     private long lastAudioPts = -1;
     private long lastAudioPesDuration = 0;
+    private boolean audioAfterWrap = false;
     private boolean droppingAudioPes = false;
 
     private void emit(byte[] b, int o, long delta) throws IOException {
@@ -155,13 +161,14 @@ final class TsStreamer implements Runnable {
             if (Ts.pusi(b, o)) {
                 int at = Ts.pesPtsIndex(b, o);
                 long pts = at >= 0 ? Ts.readTimestamp(b, at) : -1;
-                // Na prelazu petlje AAC okviri se ne poklapaju tačno sa trajanjem fajla; audio PES (može nositi
-                // više AAC okvira) koji bi se vremenski preklopio sa već poslatim zvukom se odbacuje,
-                // da bi PTS/DTS ostali monotoni.
-                droppingAudioPes = pts >= 0 && lastAudioPts >= 0 && pts < lastAudioPts + lastAudioPesDuration;
+                droppingAudioPes = audioAfterWrap && pts >= 0 && lastAudioPts >= 0
+                        && pts < lastAudioPts + lastAudioPesDuration;
                 if (!droppingAudioPes && pts >= 0) {
-                    if (lastAudioPts >= 0 && pts - lastAudioPts < 90_000) lastAudioPesDuration = pts - lastAudioPts;
+                    if (!audioAfterWrap && lastAudioPts >= 0 && pts - lastAudioPts > 0 && pts - lastAudioPts < 90_000) {
+                        lastAudioPesDuration = pts - lastAudioPts;
+                    }
                     lastAudioPts = pts;
+                    audioAfterWrap = false;
                 }
             }
             if (droppingAudioPes) return;

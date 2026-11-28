@@ -109,6 +109,64 @@ class RtspServerTest {
         }
     }
 
+    /** Vremena audio okvira (s) iz TS-a, nezavisno preko ffprobe-a; null ako ffprobe nije dostupan. */
+    private static List<Double> audioFrameTimes(byte[] ts) throws Exception {
+        java.nio.file.Path f = java.nio.file.Files.createTempFile("m11-audio", ".ts");
+        java.nio.file.Files.write(f, ts);
+        try {
+            Process p = new ProcessBuilder("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                    "packet=pts_time", "-of", "csv=p=0", f.toString()).redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            p.waitFor();
+            List<Double> t = new ArrayList<>();
+            for (String line : out.split("\\R")) {
+                line = line.replace(",", "").trim();
+                if (!line.isEmpty()) t.add(Double.parseDouble(line));
+            }
+            return t;
+        } catch (java.io.IOException e) {
+            return null;
+        } finally {
+            java.nio.file.Files.deleteIfExists(f);
+        }
+    }
+
+    @Test
+    void audioIsContinuousWithoutDroppedFrames() throws Exception {
+        start(System.currentTimeMillis() - 3_000); // prozor 3–11 s: bez prelaza petlje (petlja 20 s)
+        try (RtspTestClient c = playTcp("ch1/medium")) {
+            c.receive(8_000);
+            List<Double> t = audioFrameTimes(TsCheck.tsFromRtp(c.rtp));
+            org.junit.jupiter.api.Assumptions.assumeTrue(t != null, "ffprobe nije dostupan");
+            assertTrue(t.size() > 100, "audio okviri primljeni: " + t.size());
+            for (int i = 1; i < t.size(); i++) {
+                double d = (t.get(i) - t.get(i - 1)) * 1000;
+                assertTrue(d > 15 && d < 25, "AAC okvir " + i + ": korak " + d + " ms (očekivano 21,3 ms, bez rupa)");
+            }
+        }
+    }
+
+    @Test
+    void audioAcrossLoopWrapHasNoOverlapAndOnlyOneShortGap() throws Exception {
+        long d = TestMedia.DURATION * 1000L;
+        start(System.currentTimeMillis() - (d - 1_500));
+        try (RtspTestClient c = playTcp("ch1/low")) {
+            c.receive(3_500);
+            List<Double> t = audioFrameTimes(TsCheck.tsFromRtp(c.rtp));
+            org.junit.jupiter.api.Assumptions.assumeTrue(t != null, "ffprobe nije dostupan");
+            int gaps = 0;
+            for (int i = 1; i < t.size(); i++) {
+                double step = (t.get(i) - t.get(i - 1)) * 1000;
+                assertTrue(step > 15, "bez preklapanja zvuka na prelazu petlje (korak " + step + " ms)");
+                if (step >= 25) {
+                    gaps++;
+                    assertTrue(step < 450, "pauza na prelazu petlje kraća od 0,45 s: " + step);
+                }
+            }
+            assertTrue(gaps <= 1, "najviše jedna pauza (prelaz petlje), dobijeno " + gaps);
+        }
+    }
+
     @Test
     void allQualitiesStartAtSameProgramPosition() throws Exception {
         start(System.currentTimeMillis() - 4_300);

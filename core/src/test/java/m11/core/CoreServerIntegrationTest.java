@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * i PSI parser (MW-11). Pokriva FR-007.02–04, FR-023, FR-031.03/04, FR-032, FR-038/039, FR-044/045.
  */
 class CoreServerIntegrationTest {
-    static final int DURATION = 8;
+    static final int DURATION = 20; // dovoljno dugo da audio PES-ovi imaju različita trajanja (regresija zvuka)
     private RtspServer server;
     private final List<MediaRoute> routes = new ArrayList<>();
     private Scheduler.Executor scheduler;
