@@ -31,6 +31,8 @@ final class BufferDataSource extends BaseDataSource {
     private Uri uri;
     private volatile boolean closed;
     private boolean ptsFound;
+    /** Broj započetih video i audio PES paketa predatih playeru (dijagnostika: da li audio stiže do playera). */
+    volatile long videoPes, audioPes;
     private final byte[] scan = new byte[TsPacket.SIZE * 2];
     private int scanFill;
 
@@ -62,7 +64,7 @@ final class BufferDataSource extends BaseDataSource {
                 throw new InterruptedIOException();
             }
             if (n > 0) {
-                if (!ptsFound) scanForPts(target, offset, n);
+                scan(target, offset, n);
                 bytesTransferred(n);
                 return n;
             }
@@ -72,9 +74,9 @@ final class BufferDataSource extends BaseDataSource {
         }
     }
 
-    private void scanForPts(byte[] b, int off, int n) {
+    private void scan(byte[] b, int off, int n) {
         int i = off;
-        while (i < off + n && !ptsFound) {
+        while (i < off + n) {
             int take = Math.min(TsPacket.SIZE - scanFill, off + n - i);
             System.arraycopy(b, i, scan, scanFill, take);
             scanFill += take;
@@ -83,8 +85,11 @@ final class BufferDataSource extends BaseDataSource {
                 long pts = TsPacket.sync(scan, 0) ? TsPacket.anyPesPts(scan, 0) : -1;
                 scanFill = 0;
                 if (pts >= 0) {
-                    ptsFound = true;
-                    firstPts.onFirstPts(pts);
+                    if (TsPacket.videoPesPts(scan, 0) >= 0) videoPes++; else audioPes++;
+                    if (!ptsFound) {
+                        ptsFound = true;
+                        firstPts.onFirstPts(pts);
+                    }
                 }
             }
         }

@@ -146,6 +146,16 @@ public final class ExoPlayerAdapter implements PlayerPort {
 
             @Override
             public void onTracksChanged(Tracks tracks) {
+                boolean present = false, selected = false;
+                for (Tracks.Group g : tracks.getGroups()) {
+                    if (g.getType() == C.TRACK_TYPE_AUDIO) {
+                        present = true;
+                        selected |= g.isSelected();
+                    }
+                }
+                diag.i(TAG, "AUDIO trag: " + (!present ? "NE POSTOJI u toku koji player čita"
+                        : selected ? "izabran" : "postoji, ali NIJE izabran (parametri: isključeni tipovi "
+                        + exo.getTrackSelectionParameters().disabledTrackTypes + ")"));
                 for (Tracks.Group g : tracks.getGroups()) {
                     for (int i = 0; i < g.length; i++) {
                         Format f = g.getTrackFormat(i);
@@ -223,10 +233,9 @@ public final class ExoPlayerAdapter implements PlayerPort {
                             "brzina reprodukcije %.2f× realnog vremena, greške audio izlaza: %d", ratio, newErrors));
                     boolean bad = ratio > 1.15 || newErrors >= 3;
                     clockStrikes = bad ? clockStrikes + 1 : 0;
-                    if (clockStrikes >= 2 && !audioDisabled) {
-                        disableAudio(ratio > 1.15
-                                ? String.format(java.util.Locale.ROOT, "sat playera ubrzan (%.2f×)", ratio)
-                                : "greške audio izlaza se ponavljaju");
+                    if (clockStrikes >= 2) {
+                        diag.w(TAG, "reprodukcija ne prati realno vreme (audio izlaz ili dekoder ne stižu) – "
+                                + "proveriti dekoder i audio izlaz uređaja");
                     }
                     clockSumPos = 0;
                     clockSumWall = 0;
@@ -236,14 +245,18 @@ public final class ExoPlayerAdapter implements PlayerPort {
         }, 1_000);
     }
 
-    private void disableAudio(String reason) {
-        audioDisabled = true;
-        audioDisabledReason = reason;
-        diag.e(TAG, "audio izlaz uređaja ne radi ispravno (" + reason + ") – audio trag se isključuje, "
-                + "reprodukcija prelazi na sistemski sat da bi Timeshift zaostatak ostao tačan");
-        TrackSelectionParameters p = exo.getTrackSelectionParameters().buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build();
-        exo.setTrackSelectionParameters(p);
+    /** Audio trag mora biti uključen (HLR-014–019); poništava eventualno ranije isključenje u ovoj instanci. */
+    private void ensureAudioEnabled() {
+        TrackSelectionParameters cur = exo.getTrackSelectionParameters();
+        if (cur.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) {
+            diag.w(TAG, "audio trag je bio isključen – ponovo se uključuje");
+        }
+        exo.setTrackSelectionParameters(cur.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .build());
+        audioDisabled = false;
+        audioDisabledReason = null;
     }
 
     /** Periodični dijagnostički zapis (svakih 5 s): pozicija, PTS, bafer playera, jačina, audio format. */
@@ -323,6 +336,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
                     .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT);
             ProgressiveMediaSource media = new ProgressiveMediaSource.Factory(() -> ds, extractors)
                     .createMediaSource(MediaItem.fromUri(Uri.parse("m11buffer://session/" + t)));
+            ensureAudioEnabled();
             exo.setMediaSource(media);
             exo.setPlayWhenReady(playWhenReady);
             exo.prepare();
