@@ -11,7 +11,8 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 |---|---|---|
 | `server/` | simulacioni serveri na Windows hostu | SRV-01 OTT MW REST, SRV-02 RTSP/RTP, generator i provera test medija |
 | `core/` | AL – DTV jezgro u čistoj Javi, bez Android zavisnosti (TR-012, TR-031, NFR-036) | MW-01…MW-12, XC-01 *(Deo 3–4)* |
-| `app/` | Application + TIF + Android adapteri (PAL granica) | APP-01…03, TIF-01/02, MW-10, MW-13 *(Deo 5–6)* |
+| `app/` | Application + TIF + Android adapteri (PAL granica); AGP 9.4.1 (Android Studio Rabbit 2) | APP-01…03, TIF-01/02, MW-10, MW-13 *(Deo 5–6)* |
+| `tests/results/` | dokazi provera po ID-ju (logovi, slike) | |
 | `tools/` | skripte za generisanje medija, pokretanje servera i zapis verzija | |
 | `media/` | generisani test mediji (nisu u Git-u) + `SHA256SUMS.txt` | |
 | `docs/` | uputstva i dokumentacija | |
@@ -23,8 +24,8 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | 0 | Gradle projekat (`core`, `server`, uslovno `app`); Gradle 9.8.2, radi sa Javom 17–25 | ✅ gotovo |
 | 1 | Test mediji: 3 kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
 | 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 10 integracionih testova |
-| 3 | Jezgro, mediji: RTSP klijent, RTP prijem, PAT/PMT parser, Timeshift bafer | ⏳ sledeće |
-| 4 | Jezgro, kontrola: IPTV API, SC-01/02/03, Service/EPG Manager, arbitraža, reconnect | ⏳ |
+| 3 | Jezgro, mediji: RTSP klijent (MW-06), RTP prijem (MW-07), Timeshift bafer (MW-08), PAT/PMT parser (MW-11) | ✅ gotovo, 22 testa (jedinični + integracioni sa serverom); R05 na nivou bafera uspešno |
+| 4 | Jezgro, kontrola: IPTV API, SC-01/02/03, Service/EPG Manager, arbitraža, reconnect | ⏳ sledeće |
 | 5 | Android PoC: TvInputService + ExoPlayer nad baferom (R01, R04) | ⏳ |
 | 6 | Android UI (MVC): zapper, info, zvuk, EPG, timeshift, kvalitet, tehnički panel | ⏳ |
 | 7 | Demo skripta, rezultati testova, §12–14 i §16, dopuna RTM-a | ⏳ |
@@ -36,6 +37,21 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1       # test mediji (~2 GB, 10–25 min)
 powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1        # REST :8080, RTSP :8554
 ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high               # provera nezavisnim playerom
+```
+
+## DTV jezgro (`core/`, Deo 3)
+
+| Paket | Modul | Šta radi |
+|---|---|---|
+| `m11.core.rtsp` | MW-06 RTSP Client | DESCRIBE (provera SDP-a za MP2T) → SETUP (TCP interleaved ili UDP) → PLAY → TEARDOWN; jedna nit čita odgovore i interleaved RTP |
+| `m11.core.rtp` | MW-07 RTP Receiver | provera RTP zaglavlja i PT 33, praćenje sequence broja (gubici, duplikati), izdvajanje TS-a i grananje ka baferu i parseru; prekid prijema posle 3 s bez paketa |
+| `m11.core.buffer` | MW-08 Timeshift bafer | producer–consumer; kapacitet u medijskom vremenu iz PCR-a (TR-027); reproduktivne pozicije = ključni kadrovi; čitanje DATA/WAIT/EXPIRED/CLOSED; promena kvaliteta bez preskoka i ponavljanja kadra (make-before-break, granica G na ključnom kadru) |
+| `m11.core.ts` | MW-11 PSI parser | sopstveno parsiranje PAT/PMT: sekcije kroz više paketa, pointer_field, CRC-32/MPEG-2, verzije, CC prekidi; nazivi stream_type |
+| `m11.core.session` | deo MW-05 | `MediaRoute` = RTSP sesija + RTP prijem za jedan lokator (RouteId) |
+| `m11.core.platform` | MW-13 / XC-01 | ugovori za vreme, tajmere i dijagnostiku; ista logika radi na JVM-u i na Androidu |
+
+```powershell
+.\gradlew.bat test        # svi testovi: server (10) + jezgro (22)
 ```
 
 ## Ugovori prema klijentu

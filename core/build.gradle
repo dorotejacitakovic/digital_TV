@@ -1,2 +1,16 @@
 // DTV jezgro (AL). Java 11 API nivo da bi se isti kod koristio i na Androidu (minSdk 26+).
-tasks.withType(JavaCompile).configureEach { options.release = 11 }
+tasks.named('compileJava') { options.release = 11 }
+tasks.named('compileTestJava') { options.release = 17 }
+// Testovi koriste server modul (Java 17); glavni kod jezgra ostaje na Java 11 API-ju.
+java { disableAutoTargetJvm() }
+
+dependencies {
+    // Samo za integracione testove: simulacioni serveri (SRV-01/02) i generator test medija.
+    testImplementation project(':server')
+}
+
+tasks.named('test') {
+    systemProperty 'm11.testMedia', rootProject.layout.projectDirectory.dir('server/build/test-media').asFile.absolutePath
+    if (project.hasProperty('ffmpeg')) { systemProperty 'm11.ffmpeg', project.property('ffmpeg') }
+    timeout = java.time.Duration.ofMinutes(10)
+}
