@@ -82,7 +82,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(1_500, 4_000, 500, 1_000)
                 .build();
-        exo = new ExoPlayer.Builder(context, new M11RenderersFactory(context)).setLoadControl(load).build();
+        exo = new ExoPlayer.Builder(context, new M11RenderersFactory(context, diag)).setLoadControl(load).build();
         // Zvuk: medijski izlaz bez upravljanja audio fokusom (TV ulaz u sopstvenoj aplikaciji), puna jačina dok
         // TIF sesija ne javi onSetStreamVolume (t. 21).
         exo.setAudioAttributes(new AudioAttributes.Builder()

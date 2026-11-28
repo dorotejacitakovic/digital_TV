@@ -33,6 +33,7 @@ import m11.core.model.StreamInfo;
 import m11.core.ts.PmtTable;
 import rs.m11.iptv.Middleware;
 import rs.m11.iptv.R;
+import rs.m11.iptv.platform.AudioTest;
 
 /**
  * Live TV aplikacija (APP-01 View + APP-02 Controller; Deo 5 – PoC). Video ide kroz sopstveni TV ulaz:
@@ -323,6 +324,10 @@ public final class LiveTvActivity extends Activity implements IptvListener {
                 return true;
             case KeyEvent.KEYCODE_M:
                 mw.api.toggleMute();
+                return true;
+            case KeyEvent.KEYCODE_Z: // dijagnostika: test ton mimo playera
+                showText("Test zvuka: ton 440 Hz, 1 s", false);
+                AudioTest.play(this, mw.diag);
                 return true;
             case KeyEvent.KEYCODE_I:
                 if (status != null) renderInfo(status.serviceId);

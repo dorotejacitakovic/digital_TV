@@ -256,6 +256,7 @@ adb logcat -s M11:*
 | + / − / M | jačina zvuka / mute |
 | I | info o kanalu i emisiji |
 | T | tehnički panel (sopstveni PAT/PMT parser, RTP statistika, bafer) |
+| Z | dijagnostika: test ton 440 Hz, 1 s, direktno kroz Android audio izlaz (mimo playera) |
 | Back / Esc | zatvara prikaz ili poništava unos broja |
 
 Za demonstraciju je zgodna i provera u **ugaonim oznakama**: posle `Q` (MEDIUM → HIGH) oznaka „Izabran“ odmah pokazuje
