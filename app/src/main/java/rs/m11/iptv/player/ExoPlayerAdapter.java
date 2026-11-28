@@ -13,6 +13,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DecoderReuseEvaluation;
@@ -58,13 +59,30 @@ public final class ExoPlayerAdapter implements PlayerPort {
     private volatile long currentPts = -1;
     private BufferDataSource source;
 
+    // Nadzor sata playera: pozicija mora da napreduje brzinom realnog vremena (Timeshift zaostatak, FR-029).
+    private volatile int audioSinkErrors;
+    private volatile boolean audioDisabled;
+    private volatile String audioDisabledReason;
+    private long clockLastPos = -1, clockLastWall;
+    private long clockSumPos, clockSumWall;
+    private int clockStrikes, lastSinkErrors;
+
+    /** Da li je audio trag isključen jer audio izlaz uređaja ne radi ispravno (dijagnostika, tehnički panel). */
+    public boolean isAudioDisabled() {
+        return audioDisabled;
+    }
+
+    public String audioDisabledReason() {
+        return audioDisabledReason;
+    }
+
     public ExoPlayerAdapter(Context context, Diag diag) {
         this.diag = diag;
         // Mali bafer playera: brz start blizu LIVE ivice; Timeshift je u našem baferu, ne u playeru.
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(1_500, 4_000, 500, 1_000)
                 .build();
-        exo = new ExoPlayer.Builder(context).setLoadControl(load).build();
+        exo = new ExoPlayer.Builder(context, new M11RenderersFactory(context)).setLoadControl(load).build();
         // Zvuk: medijski izlaz bez upravljanja audio fokusom (TV ulaz u sopstvenoj aplikaciji), puna jačina dok
         // TIF sesija ne javi onSetStreamVolume (t. 21).
         exo.setAudioAttributes(new AudioAttributes.Builder()
@@ -92,6 +110,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
 
             @Override
             public void onAudioSinkError(EventTime t, Exception e) {
+                audioSinkErrors++;
                 diag.e(TAG, "audio izlaz (AudioTrack) greška: " + e);
             }
 
@@ -157,6 +176,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
             }
         });
         scheduleDiag();
+        scheduleClockWatch();
         // Pozicija prikaza → PTS toka (za zaostatak i prikazani kvalitet), osvežava se u glavnoj niti.
         main.post(new Runnable() {
             @Override
@@ -168,6 +188,62 @@ public final class ExoPlayerAdapter implements PlayerPort {
                 main.postDelayed(this, 100);
             }
         });
+    }
+
+    /**
+     * Svake sekunde: odnos napredovanja pozicije playera i realnog vremena. Kada audio izlaz (npr. na emulatoru)
+     * ne radi ispravno, sat playera (vođen zvukom) skače napred: reprodukcija se ubrzava i sustiže LIVE, a zaostatak
+     * se ne održava. Ako je napredovanje u dva uzastopna prozora od 5 s brže od 1,15× realnog vremena ili se
+     * greške audio izlaza ponavljaju, audio trag se isključuje i player prelazi na sistemski sat.
+     */
+    private void scheduleClockWatch() {
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (exo.isPlaying()) {
+                    long pos = exo.getCurrentPosition();
+                    if (clockLastPos >= 0) {
+                        long dp = pos - clockLastPos, dw = now - clockLastWall;
+                        if (dp >= 0 && dp < 10_000) {
+                            clockSumPos += dp;
+                            clockSumWall += dw;
+                        }
+                    }
+                    clockLastPos = pos;
+                } else {
+                    clockLastPos = -1;
+                }
+                clockLastWall = now;
+                if (clockSumWall >= 5_000) {
+                    double ratio = (double) clockSumPos / clockSumWall;
+                    int newErrors = audioSinkErrors - lastSinkErrors;
+                    lastSinkErrors = audioSinkErrors;
+                    diag.i(TAG, String.format(java.util.Locale.ROOT,
+                            "brzina reprodukcije %.2f× realnog vremena, greške audio izlaza: %d", ratio, newErrors));
+                    boolean bad = ratio > 1.15 || newErrors >= 3;
+                    clockStrikes = bad ? clockStrikes + 1 : 0;
+                    if (clockStrikes >= 2 && !audioDisabled) {
+                        disableAudio(ratio > 1.15
+                                ? String.format(java.util.Locale.ROOT, "sat playera ubrzan (%.2f×)", ratio)
+                                : "greške audio izlaza se ponavljaju");
+                    }
+                    clockSumPos = 0;
+                    clockSumWall = 0;
+                }
+                main.postDelayed(this, 1_000);
+            }
+        }, 1_000);
+    }
+
+    private void disableAudio(String reason) {
+        audioDisabled = true;
+        audioDisabledReason = reason;
+        diag.e(TAG, "audio izlaz uređaja ne radi ispravno (" + reason + ") – audio trag se isključuje, "
+                + "reprodukcija prelazi na sistemski sat da bi Timeshift zaostatak ostao tačan");
+        TrackSelectionParameters p = exo.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build();
+        exo.setTrackSelectionParameters(p);
     }
 
     /** Periodični dijagnostički zapis (svakih 5 s): pozicija, PTS, bafer playera, jačina, audio format. */

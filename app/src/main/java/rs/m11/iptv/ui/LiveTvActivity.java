@@ -254,6 +254,9 @@ public final class LiveTvActivity extends Activity implements IptvListener {
                 si.bitrateBps / 1000));
         b.append(String.format(Locale.ROOT, "Bafer: %.1f / %d s, CRC greške: %d", si.bufferedMs / 1000.0,
                 si.bufferCapacityMs / 1000, si.crcErrors));
+        if (mw.player.isAudioDisabled()) {
+            b.append("\nAudio: isključen – ").append(mw.player.audioDisabledReason());
+        }
         tech.setText(b.toString());
     }
 
