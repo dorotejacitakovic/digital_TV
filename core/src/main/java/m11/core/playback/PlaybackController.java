@@ -35,6 +35,8 @@ public final class PlaybackController {
     private Done pendingFirstFrame;
     private PlaybackMode modeAfterFirstFrame;
     private long pausePts = -1;
+    /** Reproduktivna pozicija (ključni kadar) na ili pre pozicije pauze – odatle se nastavlja. */
+    private long pauseOffset = -1;
     private Quality pauseQuality;
     private long lastPts = -1;
     private boolean videoAvailable;
@@ -98,6 +100,7 @@ public final class PlaybackController {
         }
         state = State.INACTIVE;
         pausePts = -1;
+        pauseOffset = -1;
         lastPts = -1;
         videoAvailable = false;
     }
@@ -141,6 +144,12 @@ public final class PlaybackController {
     /** Tokom odložene reprodukcije sledeći deo je prepisan: skok na najstariji dostupni deo (t. 14, D17). */
     public void onReadExpired(long t) {
         if (t != token || state == State.INACTIVE) return;
+        if (state == State.PAUSED) {
+            // Player je u pauzi čitao unapred, a taj deo je prepisan. Slika ostaje na kadru pauze;
+            // o nastavku odlučuje resume() prema poziciji pauze u baferu (FR-026).
+            diag.i(TAG, "u pauzi: deo koji je player učitao unapred je prepisan (bez akcije do nastavka)");
+            return;
+        }
         long oldest = buffer.oldestPlayable();
         if (oldest < 0) {
             state = State.STALLED;
@@ -179,11 +188,13 @@ public final class PlaybackController {
     /** P03: pamti stvarnu poziciju P i kvalitet; prijem i upis se ne zaustavljaju (FR-024.02–05). */
     public void pause(Done done) {
         pausePts = player.currentPts();
+        pauseOffset = pausePts >= 0 ? buffer.playableForPtsOrOldest(pausePts) : -1;
         Segment s = pausePts >= 0 ? buffer.segmentForPts(pausePts) : null;
         pauseQuality = s != null ? s.quality : null;
         player.pause();
         state = State.PAUSED;
-        diag.i(TAG, "PAUSED na PTS " + pausePts);
+        diag.i(TAG, "PAUSED na PTS " + pausePts + " (ključni kadar na poziciji " + pauseOffset + ", zaostatak "
+                + lagMs() + " ms)");
         done.finished(true, null);
     }
 
@@ -192,22 +203,23 @@ public final class PlaybackController {
      * obaveštenje (FR-026.01–03). Režim DELAYED ili LIVE prema zaostatku (FR-025.03, t. 13).
      */
     public void resume(Done done) {
-        long lag = pausePts >= 0 ? buffer.lagMsForPts(pausePts) : -1;
-        if (lag < 0 || buffer.playableForPtsOrOldest(pausePts) < 0) {
-            long oldest = buffer.oldestPlayable();
-            if (oldest < 0) {
-                done.finished(false, "nema dostupnog sadržaja");
-                return;
-            }
-            diag.w(TAG, "pozicija pauze prepisana – nastavak od najstarije reproduktivne pozicije");
-            notices.accept(Notice.PAUSE_POSITION_EXPIRED);
-            prepare(oldest, true, PlaybackMode.DELAYED, done);
+        // Nastavak uvek kreće iz našeg bafera (jedini izvor istine o poziciji), a ne iz sadržaja koji je player
+        // učitao unapred tokom pauze: od ključnog kadra na/pre pozicije pauze (tolerancija ≤ 1 GOP, t. 13).
+        if (pauseOffset >= 0 && buffer.isAvailable(pauseOffset)) {
+            long lag = buffer.lagMsForPts(pausePts);
+            PlaybackMode m = lag > liveThresholdMs ? PlaybackMode.DELAYED : PlaybackMode.LIVE;
+            diag.i(TAG, "nastavak od pozicije pauze " + pauseOffset + ", zaostatak " + lag + " ms → " + m);
+            prepare(pauseOffset, true, m, done);
             return;
         }
-        player.play();
-        state = lag > liveThresholdMs ? State.DELAYED : State.LIVE;
-        diag.i(TAG, "nastavak od P, zaostatak " + lag + " ms → " + state);
-        done.finished(true, null);
+        long oldest = buffer.oldestPlayable();
+        if (oldest < 0) {
+            done.finished(false, "nema dostupnog sadržaja");
+            return;
+        }
+        diag.w(TAG, "pozicija pauze prepisana – nastavak od najstarije reproduktivne pozicije " + oldest);
+        notices.accept(Notice.PAUSE_POSITION_EXPIRED); // FR-026.03
+        prepare(oldest, true, PlaybackMode.DELAYED, done); // FR-026.02
     }
 
     /** P06: najnovija reproduktivna pozicija, ista sesija, bez RTSP komande (FR-027.01–04); bafer se čuva (P1). */
@@ -238,7 +250,10 @@ public final class PlaybackController {
     /** FR-029.01/03: zaostatak prikazane pozicije (u pauzi – pozicije pauze). */
     public long lagMs() {
         long pts = state == State.PAUSED ? pausePts : (lastPts >= 0 ? lastPts : player.currentPts());
-        return pts < 0 ? 0 : Math.max(0, buffer.lagMsForPts(pts));
+        if (pts < 0) return 0;
+        long lag = buffer.lagMsForPts(pts);
+        if (lag < 0) return buffer.window().availableMs(); // pozicija je prepisana: najveći mogući zaostatak
+        return lag;
     }
 
     public boolean atLive() {

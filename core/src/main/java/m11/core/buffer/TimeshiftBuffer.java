@@ -684,6 +684,17 @@ public final class TimeshiftBuffer implements TsSink {
     }
 
     /** Pozicija ključnog kadra na ili pre kadra sa datim PTS-om (pozicija pauze), ili -1. */
+    /** PTS ključnog kadra na reproduktivnoj poziciji (ili poslednjoj pre nje), ili -1. */
+    public long keyPtsAt(long offset) {
+        lock.lock();
+        try {
+            int i = keys.floor(offset);
+            return i >= 0 ? keys.pts(i) : -1;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public long playableForPtsOrOldest(long pts) {
         lock.lock();
         try {

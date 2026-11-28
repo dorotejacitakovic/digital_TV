@@ -15,6 +15,12 @@ public final class FakePlayer implements PlayerPort {
     private volatile long currentPts = -1;
     public volatile float volume = 1f;
     public volatile int prepares = 0;
+    private volatile long lastToken;
+
+    /** Simulira ExoPlayer koji je u pauzi učitao unapred deo koji je zatim prepisan (EXPIRED). */
+    public void simulateReadAheadExpired() {
+        events.onReadExpired(lastToken);
+    }
 
     @Override
     public void setEvents(Events e) {
@@ -25,6 +31,7 @@ public final class FakePlayer implements PlayerPort {
     public synchronized void prepare(long token, TimeshiftBuffer buffer, long startOffset, boolean playWhenReady) {
         stop();
         prepares++;
+        lastToken = token;
         playing = playWhenReady;
         currentPts = -1;
         TimeshiftBuffer.Reader r = buffer.openReader(startOffset);

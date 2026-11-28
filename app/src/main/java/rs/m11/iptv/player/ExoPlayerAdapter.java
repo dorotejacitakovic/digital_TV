@@ -6,13 +6,19 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Surface;
 
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.ts.TsExtractor;
@@ -45,6 +51,9 @@ public final class ExoPlayerAdapter implements PlayerPort {
     private final List<VideoListener> videoListeners = new CopyOnWriteArrayList<>();
     private volatile Events events;
     private volatile long token;
+    /** PTS ključnog kadra od kog je player pripremljen (pozicija 0 playera), iz bafera. */
+    private volatile long basePts = -1;
+    /** Prvi PES PTS koji je DataSource predao playeru – za proveru baze (dijagnostika). */
     private volatile long firstPts = -1;
     private volatile long currentPts = -1;
     private BufferDataSource source;
@@ -56,6 +65,56 @@ public final class ExoPlayerAdapter implements PlayerPort {
                 .setBufferDurationsMs(1_500, 4_000, 500, 1_000)
                 .build();
         exo = new ExoPlayer.Builder(context).setLoadControl(load).build();
+        // Zvuk: medijski izlaz bez upravljanja audio fokusom (TV ulaz u sopstvenoj aplikaciji), puna jačina dok
+        // TIF sesija ne javi onSetStreamVolume (t. 21).
+        exo.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(), false);
+        exo.setVolume(1f);
+        exo.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onAudioDecoderInitialized(EventTime t, String decoderName, long initializedTimestampMs,
+                                                  long initializationDurationMs) {
+                diag.i(TAG, "audio dekoder: " + decoderName);
+            }
+
+            @Override
+            public void onVideoDecoderInitialized(EventTime t, String decoderName, long initializedTimestampMs,
+                                                  long initializationDurationMs) {
+                diag.i(TAG, "video dekoder: " + decoderName);
+            }
+
+            @Override
+            public void onAudioInputFormatChanged(EventTime t, Format f, DecoderReuseEvaluation e) {
+                diag.i(TAG, "audio format: " + f.sampleMimeType + " " + f.sampleRate + " Hz, " + f.channelCount + " kan.");
+            }
+
+            @Override
+            public void onAudioSinkError(EventTime t, Exception e) {
+                diag.e(TAG, "audio izlaz (AudioTrack) greška: " + e);
+            }
+
+            @Override
+            public void onAudioCodecError(EventTime t, Exception e) {
+                diag.e(TAG, "audio dekoder greška: " + e);
+            }
+
+            @Override
+            public void onAudioUnderrun(EventTime t, int bufferSize, long bufferSizeMs, long elapsedSinceLastFeedMs) {
+                diag.w(TAG, "audio underrun (" + elapsedSinceLastFeedMs + " ms bez podataka)");
+            }
+
+            @Override
+            public void onVolumeChanged(EventTime t, float volume) {
+                diag.i(TAG, "jačina playera: " + volume);
+            }
+
+            @Override
+            public void onDroppedVideoFrames(EventTime t, int droppedFrames, long elapsedMs) {
+                diag.w(TAG, "odbačeno video kadrova: " + droppedFrames);
+            }
+        });
         exo.addListener(new Player.Listener() {
             @Override
             public void onRenderedFirstFrame() {
@@ -64,6 +123,18 @@ public final class ExoPlayerAdapter implements PlayerPort {
                 Events e = events;
                 if (e != null) e.onFirstFrame(t);
                 for (VideoListener l : videoListeners) l.onVideoRendered();
+            }
+
+            @Override
+            public void onTracksChanged(Tracks tracks) {
+                for (Tracks.Group g : tracks.getGroups()) {
+                    for (int i = 0; i < g.length; i++) {
+                        Format f = g.getTrackFormat(i);
+                        diag.i(TAG, "track " + (g.getType() == C.TRACK_TYPE_AUDIO ? "AUDIO" : g.getType() == C.TRACK_TYPE_VIDEO
+                                ? "VIDEO" : "OSTALO") + ": " + f.sampleMimeType + " izabran=" + g.isTrackSelected(i)
+                                + " podržan=" + g.isTrackSupported(i));
+                    }
+                }
             }
 
             @Override
@@ -85,17 +156,35 @@ public final class ExoPlayerAdapter implements PlayerPort {
                 }
             }
         });
+        scheduleDiag();
         // Pozicija prikaza → PTS toka (za zaostatak i prikazani kvalitet), osvežava se u glavnoj niti.
         main.post(new Runnable() {
             @Override
             public void run() {
-                long fp = firstPts;
-                if (fp >= 0 && exo.getPlaybackState() != Player.STATE_IDLE) {
-                    currentPts = (fp + exo.getCurrentPosition() * 90L) & ((1L << 33) - 1);
+                long base = basePts >= 0 ? basePts : firstPts;
+                if (base >= 0 && exo.getPlaybackState() != Player.STATE_IDLE) {
+                    currentPts = (base + exo.getCurrentPosition() * 90L) & ((1L << 33) - 1);
                 }
                 main.postDelayed(this, 100);
             }
         });
+    }
+
+    /** Periodični dijagnostički zapis (svakih 5 s): pozicija, PTS, bafer playera, jačina, audio format. */
+    private void scheduleDiag() {
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (exo.getPlaybackState() != Player.STATE_IDLE) {
+                    Format a = exo.getAudioFormat();
+                    diag.i(TAG, "stanje=" + exo.getPlaybackState() + " svira=" + exo.isPlaying() + " pozicija="
+                            + exo.getCurrentPosition() + " ms, učitano do=" + exo.getBufferedPosition() + " ms, PTS="
+                            + currentPts + ", jačina=" + exo.getVolume() + ", audio="
+                            + (a != null ? a.sampleMimeType : "NEMA"));
+                }
+                main.postDelayed(this, 5_000);
+            }
+        }, 5_000);
     }
 
     private static boolean isExpired(Throwable t) {
@@ -121,7 +210,10 @@ public final class ExoPlayerAdapter implements PlayerPort {
 
     /** Jačina iz TIF sesije (onSetStreamVolume, FR-047.06). */
     public void setVolumeDirect(float v) {
-        main.post(() -> exo.setVolume(v));
+        main.post(() -> {
+            exo.setVolume(v);
+            diag.i(TAG, "jačina iz TIF sesije: " + v);
+        });
     }
 
     @Override
@@ -135,6 +227,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
             token = t;
             firstPts = -1;
             currentPts = -1;
+            basePts = buffer.keyPtsAt(startOffset);
             if (source != null) source.shutdown();
             TimeshiftBuffer.Reader reader = buffer.openReader(startOffset);
             if (reader == null) {
@@ -144,7 +237,10 @@ public final class ExoPlayerAdapter implements PlayerPort {
             }
             final long myToken = t;
             BufferDataSource ds = new BufferDataSource(buffer, reader, pts -> {
-                if (token == myToken) firstPts = pts;
+                if (token != myToken) return;
+                firstPts = pts;
+                diag.i(TAG, "prvi PES PTS " + pts + ", ključni kadar " + basePts
+                        + (basePts >= 0 && pts != basePts ? " (razlika " + (pts - basePts) / 90 + " ms)" : ""));
             });
             source = ds;
             DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
@@ -185,6 +281,7 @@ public final class ExoPlayerAdapter implements PlayerPort {
             if (source != null) source.shutdown();
             source = null;
             firstPts = -1;
+            basePts = -1;
             currentPts = -1;
             exo.stop();
             exo.clearMediaItems();

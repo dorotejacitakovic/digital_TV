@@ -107,7 +107,12 @@ class IptvApiIntegrationTest {
             assertEquals(PlaybackMode.DELAYED, f.status().mode, "FR-025.03");
             Thread.sleep(2_000);
             long lag2 = f.status().lagMs;
-            assertTrue(Math.abs(lag2 - lag) <= 1_500, "DELAYED: zaostatak približno konstantan " + lag + " → " + lag2);
+            // nastavak od ključnog kadra na/pre pozicije pauze: zaostatak može porasti najviše za jedan GOP (1 s)
+            assertTrue(lag2 >= lag - 500 && lag2 <= lag + 2_000, "DELAYED: nastavak od pozicije pauze " + lag + " → " + lag2);
+            Thread.sleep(2_000);
+            long lag3 = f.status().lagMs;
+            assertTrue(Math.abs(lag3 - lag2) <= 600, "DELAYED: zaostatak konstantan tokom reprodukcije " + lag2 + " → " + lag3);
+            assertEquals(PlaybackMode.DELAYED, f.status().mode, "ne prelazi sam u LIVE (problem 3)");
             assertFalse(f.api.setQuality(Quality.HIGH).accepted, "FR-033.02");
             Ack g = f.api.goLive();
             f.rec.awaitOutcome(g.requestId, Outcome.SUCCESS, 3_000);
@@ -122,12 +127,22 @@ class IptvApiIntegrationTest {
         try (ApiFixture f = new ApiFixture(c -> c.bufferCapacityMs = 3_000, null).started()) {
             Thread.sleep(500);
             f.rec.awaitOutcome(f.api.pause().requestId, Outcome.SUCCESS, 1_000);
-            Thread.sleep(5_500);
+            Thread.sleep(2_000);
+            f.player.simulateReadAheadExpired(); // ExoPlayer u pauzi: učitani deo prepisan (problem 1)
+            Thread.sleep(300);
+            assertEquals(PlaybackMode.PAUSED, f.status().mode, "pauza ostaje pauza, bez ponovne pripreme");
+            int prepares = f.player.prepares;
+            Thread.sleep(3_500);
+            assertEquals(prepares, f.player.prepares, "nema petlje ponovnih priprema tokom pauze");
+            assertTrue(f.status().lagMs >= 1_900, "u pauzi posle prepisivanja zaostatak = raspoloživi interval: " + f.status().lagMs);
             Ack r = f.api.resume();
             f.rec.awaitOutcome(r.requestId, Outcome.SUCCESS, 3_000);
             assertTrue(f.rec.shown.contains(Notice.PAUSE_POSITION_EXPIRED), "FR-026.03");
             assertEquals(PlaybackMode.DELAYED, f.status().mode);
             await("zaostatak ≤ kapacitet", 2_000, () -> f.status().lagMs <= 3_500);
+            long t0 = f.player.currentPts();
+            Thread.sleep(1_000);
+            assertTrue(f.player.currentPts() > t0, "reprodukcija teče posle nastavka (nije zamrznuta)");
         }
     }
 
