@@ -19,12 +19,29 @@ rootProject.name = 'digital_TV'
 // server – simulacioni serveri: SRV-01 OTT MW REST i SRV-02 RTSP/RTP, plus generator test medija
 include 'core', 'server'
 
-// app – Android TV klijent (Application + TIF + Android adapteri). Uključuje se samo kada postoji Android SDK
-// (Android Studio ga automatski upisuje u local.properties), pa se core/server mogu prevoditi i bez SDK-a.
+// app – Android TV klijent (Application + TIF + Android adapteri). Uključuje se kada je Android SDK poznat:
+// local.properties (sdk.dir), ANDROID_HOME / ANDROID_SDK_ROOT ili podrazumevana lokacija Android Studio-a.
+// Ako SDK postoji na podrazumevanoj lokaciji, a local.properties nema sdk.dir, upisuje se automatski.
+// Bez SDK-a se core i server i dalje prevode i testiraju.
 def localProps = new Properties()
 def lp = file('local.properties')
 if (lp.exists()) { lp.withInputStream { localProps.load(it) } }
 def sdkDir = localProps.getProperty('sdk.dir') ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (sdkDir == null) {
+    def home = System.getProperty('user.home')
+    def candidates = [
+        System.getenv('LOCALAPPDATA') ? "${System.getenv('LOCALAPPDATA')}/Android/Sdk" : null,
+        "${home}/AppData/Local/Android/Sdk",
+        "${home}/Library/Android/sdk",
+        "${home}/Android/Sdk",
+    ].findAll { it != null }
+    def found = candidates.find { new File(it, 'platforms').isDirectory() }
+    if (found != null) {
+        sdkDir = new File(found).absolutePath
+        localProps.setProperty('sdk.dir', sdkDir)
+        lp.withOutputStream { localProps.store(it, 'Upisano automatski (settings.gradle) - putanja do Android SDK-a') }
+    }
+}
 if (sdkDir != null && file('app').exists()) {
     include 'app'
 }

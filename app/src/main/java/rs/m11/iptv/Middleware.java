@@ -1,0 +1,48 @@
+package rs.m11.iptv;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.media.tv.TvContract;
+
+import androidx.media3.common.util.UnstableApi;
+
+import m11.core.api.IptvApi;
+import m11.core.model.M11Config;
+import m11.core.platform.Diag;
+import rs.m11.iptv.platform.AndroidDiag;
+import rs.m11.iptv.player.ExoPlayerAdapter;
+import rs.m11.iptv.tif.M11TvInputService;
+import rs.m11.iptv.tif.TvProviderSync;
+
+/**
+ * Jedna instanca DTV middleware-a u procesu aplikacije: IPTV API (MW-01) sa jezgrom iz modula :core, Playback
+ * Adapter (MW-10) i TV Provider Sync (TIF-02). Deli je Live TV aplikacija (APP) i TV ulaz (TIF-01), jer su u istom
+ * procesu; standardne TIF komande i M11 komande stižu do istog API-ja (jedna domenska putanja).
+ * Pravi se u glavnoj niti (ExoPlayer).
+ */
+@UnstableApi
+public final class Middleware {
+    private static Middleware instance;
+
+    public final Diag diag = new AndroidDiag();
+    public final M11Config config = new M11Config();
+    public final ExoPlayerAdapter player;
+    public final IptvApi api;
+    public final String inputId;
+    public final TvProviderSync provider;
+
+    private Middleware(Context context) {
+        Context app = context.getApplicationContext();
+        config.restBaseUrl = BuildConfig.REST_BASE_URL;
+        player = new ExoPlayerAdapter(app, diag);
+        api = new IptvApi(config, player, diag);
+        inputId = TvContract.buildInputId(new ComponentName(app, M11TvInputService.class));
+        provider = new TvProviderSync(app, inputId, diag);
+        diag.i("APP", "middleware spreman; REST " + config.restBaseUrl + ", TV ulaz " + inputId);
+    }
+
+    public static synchronized Middleware get(Context context) {
+        if (instance == null) instance = new Middleware(context);
+        return instance;
+    }
+}

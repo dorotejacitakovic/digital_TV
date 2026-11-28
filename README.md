@@ -26,8 +26,8 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 10 integracionih testova |
 | 3 | Jezgro, mediji: RTSP klijent (MW-06), RTP prijem (MW-07), Timeshift bafer (MW-08), PAT/PMT parser (MW-11) | ✅ gotovo, 22 testa (jedinični + integracioni sa serverom); R05 na nivou bafera uspešno |
 | 4 | Jezgro, kontrola: IPTV API (SC-01), Session Manager (SC-02), Playback Controller (SC-03), Service/EPG Manager, REST klijent, Stream Info, arbitraža, reconnect | ✅ gotovo, 12 integracionih testova API-ja nad pravim serverima |
-| 5 | Android PoC: TvInputService + ExoPlayer nad baferom (R01, R04) | ⏳ sledeće |
-| 6 | Android UI (MVC): zapper, info, zvuk, EPG, timeshift, kvalitet, tehnički panel | ⏳ |
+| 5 | Android aplikacija: TV ulaz (TIF-01), TV Provider Sync (TIF-02), ExoPlayer adapter nad baferom (MW-10), Live TV ekran sa OSD-om i tasterima | ✅ prevodi se (APK, lint bez grešaka); provera na emulatoru: `docs/PROVERA_DEO5.md` |
+| 6 | Android UI (MVC): lista kanala, EPG, dijalog kvaliteta, info dijalog, tehnički panel, fokus | ⏳ sledeće |
 | 7 | Demo skripta, rezultati testova, §12–14 i §16, dopuna RTM-a | ⏳ |
 
 ## Brzi početak (Windows, PowerShell)
@@ -38,6 +38,16 @@ powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1       # test m
 powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1        # REST :8080, RTSP :8554
 ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high               # provera nezavisnim playerom
 ```
+
+## Android aplikacija (`app/`, Deo 5)
+
+| Paket | Modul | Šta radi |
+|---|---|---|
+| `rs.m11.iptv.tif` | TIF-01 TV Input / Session | `onTune` → `IptvApi.tune`, `onSetSurface` → ExoPlayer, `onSetStreamVolume` → jačina, `notifyVideoAvailable` tek posle prvog prikazanog kadra |
+| `rs.m11.iptv.tif` | TIF-02 TV Provider Sync | kanali (stabilan identitet `COLUMN_INTERNAL_PROVIDER_ID` = ServiceId, bez duplikata) i programi; bez TV Provider-a radi sa `m11://` URI-jima |
+| `rs.m11.iptv.player` | MW-10 Playback Adapter | Media3 ExoPlayer čita Timeshift bafer kroz sopstveni `DataSource` (WAIT = čekanje, EXPIRED = greška); pozicija prikaza → PTS toka |
+| `rs.m11.iptv.ui` | APP-01/02 (Deo 5) | TvView + OSD (režim, pozicija, prikazani/izabrani kvalitet, zvuk), info, obaveštenja, tehnički panel, tasteri |
+| `rs.m11.iptv` | `Middleware` | jedna instanca IPTV API-ja u procesu, deljena između aplikacije i TV ulaza |
 
 ## DTV jezgro (`core/`, Deo 3)
 

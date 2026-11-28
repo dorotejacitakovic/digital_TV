@@ -213,42 +213,55 @@ RTP ide **preko iste RTSP TCP veze** (interleaved), pa je za njega dovoljno da T
 
 ---
 
-## 7. Pokretanje Android aplikacije (posle Dela 5)
+## 7. Pokretanje Android aplikacije
 
-Kada `app/` bude u repozitorijumu (`git pull`):
+Aplikacija je u modulu `app/` (paket `rs.m11.iptv`, AGP 9.4.1, Media3 ExoPlayer 1.11.1, compileSdk 36, minSdk 26, targetSdk 34).
+**Serveri moraju da rade** (korak 4) pre pokretanja aplikacije.
 
 ### 7.1 Iz Android Studio-a (preporučeno)
-1. **File → Open** → izaberite folder `C:\m11\digital_TV` (koren projekta, **ne** `app`).
-2. Sačekajte **Gradle Sync** (traka na dnu). Android Studio sam pravi `local.properties` sa putanjom do SDK-a; tek tada se modul `app` uključuje u projekat.
-   Ako Sync prijavi grešku o JDK-u: *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* → **jbr-21** (Embedded JDK).
-3. Gore u traci izaberite konfiguraciju **app** i uređaj **M11_ATV**.
-4. Kliknite **Run ▶** (Shift+F10). Aplikacija se prevodi, instalira i pokreće u emulatoru.
-5. Logovi: donji panel **Logcat** → u filter upišite `tag:M11`.
+1. `git pull` u `C:\m11\digital_TV`.
+2. **File → Open** → izaberite folder `C:\m11\digital_TV` (koren projekta, **ne** `app`).
+3. Sačekajte **Gradle Sync** (traka na dnu; prvi put preuzima AGP i Media3, 2–5 min).
+   `settings.gradle` sam pronalazi SDK u `%LOCALAPPDATA%\Android\Sdk` i upisuje `local.properties`; tek tada se modul `app` uključuje.
+   - Ako se `app` ne pojavi u Project prozoru: **File → Sync Project with Gradle Files** još jednom.
+   - Ako Sync prijavi grešku o JDK-u: *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* → **Embedded JDK (jbr-25)**.
+4. Gore u traci izaberite konfiguraciju **app** i uređaj **M11_ATV** (emulator mora biti pokrenut).
+5. **Run ▶** (Shift+F10). Aplikacija se prevodi, instalira i pokreće u emulatoru.
+6. Logovi: donji panel **Logcat** → u filter upišite `tag:M11`.
 
-### 7.2 Iz komandne linije (isti rezultat, korisno za skriptu za demonstraciju)
+### 7.2 Iz komandne linije (isti rezultat)
 ```powershell
 .\gradlew.bat :app:installDebug
-adb shell monkey -p rs.m11.iptv -c android.intent.category.LEANBACK_LAUNCHER 1
+adb shell am start -n rs.m11.iptv/.ui.LiveTvActivity
 adb logcat -s M11:*
 ```
 
 ### 7.3 Šta treba da se desi
-1. Aplikacija učita listu kanala sa REST-a i pusti **kanal 1 u MEDIUM kvalitetu** (FR-006, odgovori tačka 19).
-2. U uglu stoje oznake režima (`LIVE`), zaostatka i kvaliteta, a pri promeni kanala pojavljuje se info dijalog na 5 s.
-3. `adb shell dumpsys tv_input` sada prikazuje naš TV ulaz (R01), a `adb shell content query --uri content://android.media.tv/channel`
-   prikazuje 3 objavljena kanala (FR-048).
+1. Gore desno: „Učitavam kanale…“, zatim **„1  M11 Vesti“** i „Menjam kanal…“.
+2. Za 1–3 s pojavljuje se slika kanala 1 (plava traka „M11 Vesti | MEDIUM 1280x720“) i ton 440 Hz.
+   Dole se na 5 s prikazuje info: kanal, tekuća i sledeća emisija, kvalitet.
+3. Gore desno stoji `▶ LIVE   LIVE`, `Gledate: MEDIUM   Izabran: MEDIUM`, `Zvuk: 50`.
+4. U logu redom: `APP: middleware spreman` → `TIF-02: kanali u TV Provider-u` → `TIF-01: onTune` → `SESSION: TUNING` → `RTSP: DESCRIBE … 200` →
+   `PLAYER: prepare` → `PLAYER: prvi prikazani kadar` → `SESSION: ACTIVE` → `API: #… TUNE → SUCCESS`.
 
-### 7.4 Tasteri (odgovori, tačka 20)
+### 7.4 Tasteri (Deo 5; puni ekrani – lista, EPG, izbor kvaliteta – dolaze u Delu 6)
 
 | Taster | Akcija |
 |---|---|
-| ↑ / ↓ | sledeći / prethodni kanal (1 → 2 → 3 → 1); u dijalogu: navigacija |
-| 0–9, ENTER | direktan izbor kanala; ENTER potvrđuje odmah, inače posle 2 s |
-| L / E / I | lista kanala / EPG / info dijalog |
+| ↑ / ↓ | sledeći / prethodni kanal (1 → 2 → 3 → 1) |
+| 0–9, ENTER | direktan izbor kanala; ENTER potvrđuje odmah, inače posle 2 s; nepostojeći broj → poruka |
+| P (ili razmak) | pauza / nastavak |
+| V | Go LIVE |
+| Q | sledeći kvalitet (LOW → MEDIUM → HIGH → LOW); samo u LIVE režimu |
 | + / − / M | jačina zvuka / mute |
-| P (ili razmak) / V | pauza i nastavak / Go LIVE |
-| Q / T | izbor kvaliteta / tehnički panel (PAT/PMT) |
-| Back / Esc | zatvara dijalog ili poništava unos broja |
+| I | info o kanalu i emisiji |
+| T | tehnički panel (sopstveni PAT/PMT parser, RTP statistika, bafer) |
+| Back / Esc | zatvara prikaz ili poništava unos broja |
+
+Za demonstraciju je zgodna i provera u **ugaonim oznakama**: posle `Q` (MEDIUM → HIGH) oznaka „Izabran“ odmah pokazuje
+`→ HIGH (u toku)`, a „Gledate“ se menja u HIGH tek kad reprodukcija pređe granicu. U kadru se tada traka menja u „HIGH 1920x1080“, a vreme teče bez skoka.
+
+Detaljna lista provera za Deo 5 je u [`docs/PROVERA_DEO5.md`](PROVERA_DEO5.md).
 
 ---
 

@@ -163,6 +163,29 @@ public final class IptvApi {
         return mw.call(() -> epg.events(serviceId, fromUtcMs, toUtcMs));
     }
 
+    /**
+     * Upit: susedni servis kružno (FR-008/009) od zadatog servisa, bez promene stanja. Aplikacija ga koristi da
+     * zapping uputi kroz TIF (TvView.tune → onTune → tune), tako da ista komanda ide jednom putanjom.
+     */
+    public Service adjacentService(String fromServiceId, int direction) {
+        return mw.call(() -> {
+            Service from = fromServiceId != null ? services.byId(fromServiceId) : session.lastRequestedService();
+            return services.adjacent(from, direction);
+        });
+    }
+
+    public Service serviceByNumber(int number) {
+        return mw.call(() -> services.byNumber(number));
+    }
+
+    /** FR-042: nevažeći broj – obaveštenje, aktivni servis ostaje. */
+    public void reportInvalidNumber() {
+        mw.call(() -> {
+            showNotice(Notice.INVALID_NUMBER);
+            return null;
+        });
+    }
+
     public boolean isEpgStale() {
         return mw.call(epg::isStale);
     }

@@ -1,0 +1,38 @@
+// Android TV klijent M11: Application (MVC) + TIF (TIF-01/02) + Android adapteri (MW-10 Playback Adapter, MW-13).
+// DTV logika je u modulu :core (čista Java), pa je ovde samo integracija sa platformom (TR-012, TR-031).
+plugins {
+    id 'com.android.application' version '9.4.1'
+}
+
+android {
+    namespace = 'rs.m11.iptv'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'rs.m11.iptv'
+        minSdk = 26          // java.time i TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID
+        targetSdk = 34       // ciljni Android TV image (odgovori t. 5)
+        versionCode = 5
+        versionName = '0.5'
+        // Adresa OTT MW REST servera iz emulatora (host = 10.0.2.2); menja se sa -Pm11RestUrl=...
+        buildConfigField 'String', 'REST_BASE_URL', "\"${project.findProperty('m11RestUrl') ?: 'http://10.0.2.2:8080'}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+}

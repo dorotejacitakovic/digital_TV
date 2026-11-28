@@ -61,6 +61,24 @@ public final class TsPacket {
     }
 
     /**
+     * Ako paket započinje audio ili video PES paket (stream_id 0xC0–0xEF) sa PTS-om, vraća PTS (90 kHz), inače -1.
+     * Playback Adapter po prvom takvom PTS-u preslikava poziciju playera na PTS toka.
+     */
+    public static long anyPesPts(byte[] b, int o) {
+        if (!payloadUnitStart(b, o)) return -1;
+        int po = payloadOffset(b, o);
+        if (po < 0 || po + 14 > SIZE) return -1;
+        int p = o + po;
+        if (b[p] != 0 || b[p + 1] != 0 || b[p + 2] != 1) return -1;
+        int streamId = b[p + 3] & 0xFF;
+        if (streamId < 0xC0 || streamId > 0xEF) return -1;
+        if (((b[p + 7] >> 6) & 0x2) == 0) return -1;
+        int q = p + 9;
+        return ((long) ((b[q] >> 1) & 0x07) << 30) | ((b[q + 1] & 0xFF) << 22) | (((b[q + 2] & 0xFF) >> 1) << 15)
+                | ((b[q + 3] & 0xFF) << 7) | ((b[q + 4] & 0xFF) >> 1);
+    }
+
+    /**
      * Ako paket započinje video PES paket (stream_id 0xE0–0xEF) sa PTS-om, vraća PTS (90 kHz), inače -1.
      * Koristi se u baferu za nalaženje reproduktivnih pozicija i usklađivanje granice kvaliteta.
      */
