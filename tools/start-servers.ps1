@@ -15,7 +15,7 @@ if (-not (Test-Path "media\channels.properties")) {
 & .\gradlew.bat -q :server:installDist
 if ($LASTEXITCODE -ne 0) { exit 1 }
 New-Item -ItemType Directory -Force -Path "logs" | Out-Null
-$log = "logs\servers_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log"
+$log = "logs\servers_" + $Role + "_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log"
 Write-Host "Log: $log   (zaustavljanje: Ctrl+C)"
 $ErrorActionPreference = "Continue"  # Java logovi ne smeju prekinuti skriptu
 & "server\build\install\m11-server\bin\m11-server.bat" --media "$root\media" --public-host $PublicHost --role $Role 2>&1 | Tee-Object -FilePath $log

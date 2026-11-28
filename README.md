@@ -13,14 +13,14 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | `core/` | AL – DTV jezgro u čistoj Javi, bez Android zavisnosti (TR-012, TR-031, NFR-036) | MW-01…MW-12, XC-01 *(Deo 3–4)* |
 | `app/` | Application + TIF + Android adapteri (PAL granica) | APP-01…03, TIF-01/02, MW-10, MW-13 *(Deo 5–6)* |
 | `tools/` | skripte za generisanje medija, pokretanje servera i zapis verzija | |
-| `media/` | generisani test mediji (nisu u Git-u) | |
+| `media/` | generisani test mediji (nisu u Git-u) + `SHA256SUMS.txt` | |
 | `docs/` | uputstva i dokumentacija | |
 
 ## Status po delovima
 
 | Deo | Sadržaj | Status |
 |---|---|---|
-| 0 | Gradle projekat (`core`, `server`, uslovno `app`) | ✅ gotovo |
+| 0 | Gradle projekat (`core`, `server`, uslovno `app`); Gradle 9.8.2, radi sa Javom 17–25 | ✅ gotovo |
 | 1 | Test mediji: 3 kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
 | 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 10 integracionih testova |
 | 3 | Jezgro, mediji: RTSP klijent, RTP prijem, PAT/PMT parser, Timeshift bafer | ⏳ sledeće |

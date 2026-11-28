@@ -39,6 +39,7 @@ public final class MediaVerifier {
         ChannelCatalog cat = ChannelCatalog.load(media);
         List<String> errors = new ArrayList<>();
         StringBuilder m = new StringBuilder();
+        StringBuilder sums = new StringBuilder(); // format sha256sum / install.ps1: "<hash> *<fajl>"
         m.append("# M11 manifest test medija\n");
         m.append("# Poreklo: sintetički uzorak (FFmpeg lavfi testsrc2 + sine), nije snimak stvarnog multipleksa.\n");
         m.append("# Trajanje petlje: ").append(cat.durationSec).append(" s, ").append(cat.fps).append(" fps\n\n");
@@ -52,7 +53,9 @@ public final class MediaVerifier {
                     continue;
                 }
                 TsFileIndex idx = TsFileIndex.build(f);
-                m.append("size=").append(Files.size(f)).append(" sha256=").append(sha256(f)).append('\n');
+                String hash = sha256(f);
+                sums.append(hash).append(" *").append(f.getFileName()).append('\n');
+                m.append("size=").append(Files.size(f)).append(" sha256=").append(hash).append('\n');
                 m.append(String.format("program_number=%d pmt_pid=0x%X pcr_pid=0x%X video_pid=0x%X (stream_type 0x%02X) "
                                 + "audio_pid=0x%X (stream_type 0x%02X) keyframes=%d pcr=%d first_video_pts=%d%n",
                         idx.programNumber, idx.pmtPid, idx.pcrPid, idx.videoPid, idx.videoStreamType,
@@ -86,7 +89,10 @@ public final class MediaVerifier {
                 m.append('\n');
             }
         }
-        if (writeManifest) Files.writeString(media.resolve("manifest.txt"), m.toString(), StandardCharsets.UTF_8);
+        if (writeManifest) {
+            Files.writeString(media.resolve("manifest.txt"), m.toString(), StandardCharsets.UTF_8);
+            Files.writeString(media.resolve("SHA256SUMS.txt"), sums.toString(), StandardCharsets.UTF_8);
+        }
         return errors;
     }
 

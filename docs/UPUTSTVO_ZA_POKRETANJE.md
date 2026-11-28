@@ -55,7 +55,11 @@ Preuzmite sa <https://git-scm.com/download/win> i instalirajte sa podrazumevanim
 ```
 
 Zatvorite i ponovo otvorite PowerShell.
-**Provera:** `java -version` (treba 17 ili novija, obično 21) i `adb version`.
+**Provera:** `java -version` i `adb version`.
+
+> **Verzija Jave:** projekat koristi **Gradle 9.8.2** (preuzima se automatski kroz `gradlew`), koji radi sa **Javom 17–25**.
+> Odgovara i JBR iz Android Studija (21) i samostalno instaliran JDK 25. Ako ste ranije dobili grešku
+> `Unsupported class file major version 69`, uradite `git pull`: to je bio stari Gradle 8.14.3, koji ne podržava Javu 25.
 
 ### 1.3 SDK komponente i Android TV image
 U Android Studio-u: **More Actions → SDK Manager** (ili *Settings → Languages & Frameworks → Android SDK*):
@@ -117,6 +121,7 @@ powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1
   `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Duration 60`
 - Na kraju se automatski pokreće provera. Mora da piše **`PROVERA MEDIJA: USPEŠNO`**, a izveštaj je u `media\manifest.txt`
   (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-004 i O06.
+  Kontrolne sume se upisuju i u `media\SHA256SUMS.txt`, u formatu koji proverava `install.ps1`.
 - Ako FFmpeg nije u Path-u: `... generate-media.ps1 -Ffmpeg "C:\ffmpeg\bin\ffmpeg.exe"`.
 
 ---
@@ -129,6 +134,9 @@ U **posebnom** PowerShell prozoru (ostaje otvoren dok radite):
 cd C:\m11\digital_TV
 powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1
 ```
+
+Serveri se mogu pokrenuti i odvojeno, svaki u svom prozoru (D07; ovako ih poziva `install.ps1` iz uputstva za instalaciju v0.1):
+`server\rest\start.ps1` (SRV-01) i `server\media\start.ps1` (SRV-02).
 
 Treba da vidite spisak kanala i linije `RTSP server sluša na portu 8554` i `OTT MW REST server sluša na portu 8080`.
 Ako Windows Defender Firewall pita za dozvolu za Javu, izaberite **Private networks → Allow**.
@@ -220,7 +228,7 @@ Kada `app/` bude u repozitorijumu (`git pull`):
 ### 7.2 Iz komandne linije (isti rezultat, korisno za skriptu za demonstraciju)
 ```powershell
 .\gradlew.bat :app:installDebug
-adb shell monkey -p m11.tv -c android.intent.category.LEANBACK_LAUNCHER 1
+adb shell monkey -p rs.m11.iptv -c android.intent.category.LEANBACK_LAUNCHER 1
 adb logcat -s M11:*
 ```
 
@@ -259,6 +267,7 @@ adb logcat -s M11:*
 
 | Simptom | Uzrok / rešenje |
 |---|---|
+| `Unsupported class file major version 69` (ili 70+) | Gradle je stariji od Jave. Uradite `git pull` (wrapper je sada Gradle 9.8.2) i ponovite. Ako i dalje ne radi, postavite `JAVA_HOME` na JBR iz Android Studija (1.2) i otvorite novi prozor. |
 | `'gradlew.bat' is not recognized` | Niste u folderu projekta: `cd C:\m11\digital_TV`. |
 | `JAVA_HOME is not set` / `java not found` | Ponovite 1.2 (JAVA_HOME na `...\Android Studio\jbr`) i otvorite novi prozor. |
 | `Nema kataloga ... channels.properties` | Niste generisali medije (korak 3). |
