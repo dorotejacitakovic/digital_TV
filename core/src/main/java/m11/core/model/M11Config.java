@@ -8,7 +8,7 @@ public final class M11Config {
     /** Adresa OTT MW REST servera; iz emulatora host je 10.0.2.2 (odgovori t. 25). */
     public String restBaseUrl = "http://10.0.2.2:8080";
     public int restTimeoutMs = 4_000;
-    /** Kapacitet bafera u medijskom vremenu (t. 13, TR-027); za demonstraciju prepisivanja može 15 000. */
+    /** Kapacitet bafera u medijskom vremenu (t. 13, TR-011); za demonstraciju prepisivanja može 15 000. */
     public long bufferCapacityMs = 60_000;
     /** Zaštitna granica memorije bafera. */
     public long bufferMaxBytes = 96L << 20;

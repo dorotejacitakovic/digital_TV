@@ -1,7 +1,7 @@
 package m11.core.platform;
 
 /**
- * XC-01 Dijagnostika (NFR-019): beleži ishode operacija, greške, prelaze stanja i granice bafera.
+ * XC-01 Dijagnostika (NFR-011): beleži ishode operacija, greške, prelaze stanja i granice bafera.
  * Ne menja domensko stanje. Na Androidu implementacija piše u Logcat (tag M11), na JVM-u na standardni izlaz.
  */
 public interface Diag {

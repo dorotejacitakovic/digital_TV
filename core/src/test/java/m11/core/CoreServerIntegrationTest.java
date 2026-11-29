@@ -116,7 +116,7 @@ class CoreServerIntegrationTest {
         MediaRoute r = route(1, Quality.LOW, RtspClient.Transport.TCP_INTERLEAVED);
         buffer.reset(1, 1, Quality.LOW);
         r.addSink(buffer);
-        r.addSink((route, ts, off, len) -> parser.feed(ts, off, len)); // metadata grana (TR-020)
+        r.addSink((route, ts, off, len) -> parser.feed(ts, off, len)); // metadata grana (TR-005)
         r.open(RtspClient.Transport.TCP_INTERLEAVED);
         Thread.sleep(2_500);
         assertNotNull(pat.get(), "PAT parsiran iz primljenog toka (HLR-038)");

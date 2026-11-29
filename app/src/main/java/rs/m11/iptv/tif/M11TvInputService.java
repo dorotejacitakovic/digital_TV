@@ -23,14 +23,17 @@ import rs.m11.iptv.Middleware;
  */
 @UnstableApi
 public final class M11TvInputService extends TvInputService {
+    private int openSessions;
+
     @Override
     public Session onCreateSession(String inputId) {
         Middleware mw = Middleware.get(this);
         mw.diag.i("TIF-01", "nova TIF sesija za " + inputId);
+        openSessions++;
         return new M11Session(this, mw);
     }
 
-    static final class M11Session extends Session implements IptvListener {
+    final class M11Session extends Session implements IptvListener {
         private final Middleware mw;
         private final Handler main = new Handler(Looper.getMainLooper());
         private String tunedServiceId;
@@ -80,7 +83,10 @@ public final class M11TvInputService extends TvInputService {
         @Override
         public void onRelease() {
             mw.api.unsubscribe(this);
-            mw.player.setSurface(null);
+            if (--openSessions == 0) {
+                mw.player.setSurface(null);
+                mw.api.endTvSession();
+            }
             mw.diag.i("TIF-01", "TIF sesija oslobođena");
         }
 

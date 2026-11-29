@@ -13,7 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Jedinični testovi MW-11 (HLR-038, HLR-039, FR-038.01–039.06, NFR-036) nad sintetičkim sekcijama. */
+/** Jedinični testovi MW-11 (HLR-038, HLR-039, FR-038.01–039.06, NFR-010) nad sintetičkim sekcijama. */
 class PsiParserTest {
     final List<PatTable> pats = new ArrayList<>();
     final List<PmtTable> pmts = new ArrayList<>();

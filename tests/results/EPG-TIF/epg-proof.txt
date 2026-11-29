@@ -1,0 +1,13 @@
+ch1: 120 emisija, svi opisi prisutni, redosled po početku potvrđen.
+ch2: 61 emisija, svi opisi prisutni, redosled po početku potvrđen.
+ch3: 49 emisija, svi opisi prisutni, redosled po početku potvrđen.
+◀   1   M11 Vesti   ▶     Levo/desno: kanal     OK: detalji
+◀   2   M11 Sport   ▶     Levo/desno: kanal     OK: detalji
+◀   3   M11 Film   ▶     Levo/desno: kanal     OK: detalji
+Jutarnje vesti
+23.11. 18:00 – 23.11. 18:30
+
+Pregled najvažnijih događaja iz zemlje i sveta.
+Nazad
+Povratak na izabranu emisiju: ['23.11. 18:00 – 18:30     Jutarnje vesti']
+Svi opisi odgovaraju referentnim tekstovima rasporeda. Vidljivi termini i naslovi na sva tri ekrana odgovaraju REST odgovoru u vremenskoj zoni emulatora.

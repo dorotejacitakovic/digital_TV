@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * MW-11 PSI parser – sopstveno parsiranje PAT i PMT iz primljenog MPEG-TS toka (HLR-038, HLR-039, D25).
- * Parser je na metadata putanji i ne upravlja dekoderom (TR-020): dobija kopiju TS paketa od RTP prijemnika
+ * Parser je na metadata putanji i ne upravlja dekoderom (TR-005): dobija kopiju TS paketa od RTP prijemnika
  * nezavisno od reprodukcije, pa radi i tokom lokalne pauze. Neispravne sekcije (CRC, sintaksa) se odbacuju i broje.
  * Nije thread-safe; poziva se iz jedne niti (nit prijema).
  */

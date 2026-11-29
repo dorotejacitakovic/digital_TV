@@ -1,5 +1,5 @@
 // Android TV klijent M11: Application (MVC) + TIF (TIF-01/02) + Android adapteri (MW-10 Playback Adapter, MW-13).
-// DTV logika je u modulu :core (čista Java), pa je ovde samo integracija sa platformom (TR-012, TR-031).
+// DTV logika je u modulu :core (čista Java), pa je ovde samo integracija sa platformom (TR-002, TR-003).
 plugins {
     id 'com.android.application' version '9.4.1'
 }

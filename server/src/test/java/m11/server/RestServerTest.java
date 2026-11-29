@@ -92,7 +92,7 @@ class RestServerTest {
         }
         assertTrue(n > 5);
         assertTrue(coversNow, "postoji tekuća emisija za kanal 1");
-        assertTrue(((String) r[1]).contains("\"title\":\"Ekonomija danas\""), "emisija bez opisa postoji");
+        assertTrue(((String) r[1]).contains("\"title\":\"Ekonomija danas\""), "emisija postoji");
     }
 
     @Test

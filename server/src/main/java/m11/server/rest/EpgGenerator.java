@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Deterministički programski raspored (HLR-005, FR-005.01–05). Za svaki kanal ciklus emisija se ponavlja
- * od ponoći (Europe/Belgrade) pre dva dana. Neke emisije namerno nemaju opis („Opis nije dostupan“),
+ * od ponoći (Europe/Belgrade) pre dva dana. Sve emisije imaju opis,
  * a kanal 3 ima rupu u rasporedu („Nema podataka o programu“) – da bi se te grane mogle demonstrirati.
  */
 public final class EpgGenerator {
@@ -38,7 +38,7 @@ public final class EpgGenerator {
     private static final Object[][] CH1 = {
             {"Jutarnje vesti", 30, "Pregled najvažnijih događaja iz zemlje i sveta."},
             {"Dnevnik", 30, "Centralna informativna emisija sa izveštajima reportera."},
-            {"Ekonomija danas", 20, null},
+            {"Ekonomija danas", 20, "Privredne vesti i analiza kretanja na tržištu."},
             {"Vremenska prognoza", 10, "Prognoza za naredna tri dana po regionima."},
             {"Intervju", 30, "Razgovor sa gostom o aktuelnim temama."},
     };
@@ -46,7 +46,7 @@ public final class EpgGenerator {
             {"Sportski pregled", 30, "Rezultati i najzanimljiviji momenti dana."},
             {"Fudbal uživo", 90, "Prenos utakmice domaćeg prvenstva."},
             {"Košarka – magazin", 45, "Analiza kola i najava narednih utakmica."},
-            {"Teniski turnir", 60, null},
+            {"Teniski turnir", 60, "Prenos meča sa teniskog turnira."},
             {"Sport vesti", 15, "Kratke sportske vesti."},
     };
     private static final Object[][] CH3 = {
@@ -54,7 +54,7 @@ public final class EpgGenerator {
             {"Igrani film", 110, "Domaća drama iz osamdesetih godina."},
             {null, 20, null},
             {"Kratki film", 20, "Izbor studentskih kratkih filmova."},
-            {"Filmski magazin", 40, null},
+            {"Filmski magazin", 40, "Novi filmovi, premijere i razgovori sa autorima."},
     };
 
     private EpgGenerator() {}
@@ -75,7 +75,8 @@ public final class EpgGenerator {
         Instant anchor = LocalDate.now(ZONE).minusDays(2).atStartOfDay(ZONE).toInstant();
         long cycleSec = cycleMin * 60;
         long fromSec = from.getEpochSecond() - anchor.getEpochSecond();
-        long cycle = Math.max(0, Math.floorDiv(fromSec, cycleSec) - 1);
+        // Emulator može tražiti termin pre referentne ponoći servera.
+        long cycle = Math.floorDiv(fromSec, cycleSec);
         List<Event> out = new ArrayList<>();
         Instant t = anchor.plusSeconds(cycle * cycleSec);
         while (t.isBefore(to)) {

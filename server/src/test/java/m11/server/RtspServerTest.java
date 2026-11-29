@@ -15,7 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Integracioni testovi SRV-02 (HLR-001–003, FR-001.01–003.04, FR-002.04, TR-004, TR-014). */
+/** Integracioni testovi SRV-02 (HLR-001–003, FR-001.01–003.04, FR-002.04, TR-013, TR-014). */
 class RtspServerTest {
     private RtspServer server;
 

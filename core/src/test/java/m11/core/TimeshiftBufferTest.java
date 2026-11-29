@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Jedinični testovi MW-08 (HLR-023, HLR-026, HLR-030, HLR-032; TR-022, TR-027; NFR-007, NFR-036). */
+/** Jedinični testovi MW-08 (HLR-023, HLR-026, HLR-030, HLR-032; TR-010, TR-011; NFR-005, NFR-010). */
 class TimeshiftBufferTest {
 
     static TimeshiftBuffer buffer(long capacityMs) {
@@ -55,7 +55,7 @@ class TimeshiftBufferTest {
             BufferWindow w = b.window();
             assertEquals(10_000, w.liveTimeMs, 100, "vremenska osa iz PCR-a");
             assertTrue(w.availableMs() >= 1_900 && w.availableMs() <= 3_100,
-                    "TR-027: raspoloživo ~3 s nezavisno od bitrate-a, dobijeno " + w.availableMs() + " ms");
+                    "TR-011: raspoloživo ~3 s nezavisno od bitrate-a, dobijeno " + w.availableMs() + " ms");
             assertTrue(w.oldestPlayable >= w.oldestOffset, "FR-023.08");
             assertTrue(w.newestPlayable > w.oldestPlayable, "FR-023.09");
         }
@@ -118,7 +118,7 @@ class TimeshiftBufferTest {
         byte[] e = new byte[first.length + all.length];
         System.arraycopy(first, 0, e, 0, first.length);
         System.arraycopy(all, 0, e, first.length, all.length);
-        assertArrayEquals(e, g, "NFR-007: pročitano = primljeno, isti redosled (FR-023.05)");
+        assertArrayEquals(e, g, "NFR-005: pročitano = primljeno, isti redosled (FR-023.05)");
     }
 
     @Test

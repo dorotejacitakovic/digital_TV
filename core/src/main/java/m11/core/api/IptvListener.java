@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Povratni događaji IPTV API-ja (API 9.2). Pozivaju se iz niti middleware-a; aplikacija ih prenosi u UI nit.
- * Model (APP-03) se menja samo na osnovu ovih potvrđenih podataka (TR-010, TR-011).
+ * Model (APP-03) se menja samo na osnovu ovih potvrđenih podataka (TR-007, TR-008).
  */
 public interface IptvListener {
     /** Tačno jednom za svaki prihvaćeni RequestId (SC-01). */

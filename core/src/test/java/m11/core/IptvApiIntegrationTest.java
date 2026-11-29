@@ -52,6 +52,20 @@ class IptvApiIntegrationTest {
     }
 
     @Test
+    void lastTvSessionClosesRouteAndAllowsAnotherTune() throws Exception {
+        try (ApiFixture f = new ApiFixture().started()) {
+            f.api.endTvSession();
+            await("RTSP TEARDOWN", 3_000, () -> f.rtsp.describeSessions().isEmpty());
+            assertNull(f.status().serviceId);
+            assertEquals(0, f.status().bufferedMs);
+            Ack tune = f.api.tune("ch2");
+            f.rec.awaitOutcome(tune.requestId, Outcome.SUCCESS, 8_000);
+            assertEquals("ch2", f.status().serviceId);
+            assertTrue(f.status().videoAvailable);
+        }
+    }
+
+    @Test
     void zappingIsCircularAndRapidCommandsEndOnLastRequest() throws Exception {
         try (ApiFixture f = new ApiFixture().started()) {
             long session = f.status().sessionId;
@@ -305,7 +319,7 @@ class IptvApiIntegrationTest {
             for (int i = 1; i < ev.size(); i++) {
                 assertTrue(ev.get(i).startUtcMs >= ev.get(i - 1).startUtcMs, "FR-020.05");
             }
-            assertTrue(ev.stream().anyMatch(e -> e.description == null), "emisija bez opisa (t. 12)");
+            assertTrue(ev.stream().allMatch(e -> e.description != null && !e.description.isBlank()), "FR-005.05: opis svake emisije");
         }
     }
 }

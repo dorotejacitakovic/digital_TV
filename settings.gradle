@@ -15,7 +15,7 @@ dependencyResolutionManagement {
 
 rootProject.name = 'digital_TV'
 
-// core   – DTV jezgro (AL) u čistoj Javi: RTSP/RTP, bafer, PAT/PMT parser, stanja (bez Android zavisnosti, TR-012/TR-031)
+// core   – DTV jezgro (AL) u čistoj Javi: RTSP/RTP, bafer, PAT/PMT parser, stanja (bez Android zavisnosti, TR-002/TR-003)
 // server – simulacioni serveri: SRV-01 OTT MW REST i SRV-02 RTSP/RTP, plus generator test medija
 include 'core', 'server'
 

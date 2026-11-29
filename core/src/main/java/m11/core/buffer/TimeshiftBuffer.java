@@ -18,12 +18,12 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * MW-08 Timeshift bafer – lokalni bafer aktivnog servisa (HLR-023, HLR-030, HLR-032).
  *
- * <p><b>Producer–consumer (TR-022).</b> RTP prijemnik upisuje kompletan MPEG-TS (pre demultipleksiranja)
+ * <p><b>Producer–consumer (TR-010).</b> RTP prijemnik upisuje kompletan MPEG-TS (pre demultipleksiranja)
  * pozivom {@link #onTs}; Playback Adapter čita preko {@link Reader} nezavisno od upisa. Upis teče i dok je
  * reprodukcija pauzirana (FR-023.01–03). Čitanje vraća DATA, WAIT (nema još novih podataka), EXPIRED (pozicija
  * je prepisana) ili CLOSED (API 9.4).
  *
- * <p><b>Kapacitet u medijskom vremenu (TR-027).</b> Vremenska osa bafera se gradi iz PCR-a dolaznog toka,
+ * <p><b>Kapacitet u medijskom vremenu (TR-011).</b> Vremenska osa bafera se gradi iz PCR-a dolaznog toka,
  * nezavisno od bitrate-a; najstariji sadržaj se odbacuje kad interval pređe kapacitet (FR-023.07).
  *
  * <p><b>Pozicije.</b> Logički pomeraji u bajtovima monotono rastu kroz ceo život bafera. Reproduktivne pozicije
@@ -174,6 +174,7 @@ public final class TimeshiftBuffer implements TsSink {
             segments.clear();
             bytes = 0;
             oldestOffset = writeOffset;
+            released = false;
             sessionId = newSessionId;
             activeRoute = routeId;
             activeSegment = new Segment(writeOffset, routeId, quality);
@@ -728,7 +729,7 @@ public final class TimeshiftBuffer implements TsSink {
         }
     }
 
-    /** Dijagnostički opis stanja (NFR-019): poslednji upisani video PTS i stanje kandidata. */
+    /** Dijagnostički opis stanja (NFR-011): poslednji upisani video PTS i stanje kandidata. */
     public String debugState() {
         lock.lock();
         try {

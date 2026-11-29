@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
  * MW-01 IPTV API – javna granica DTV jezgra prema aplikaciji (API 9.2) i SC-01 API State Machine.
  *
  * <p>Fasada prima korisničke komande, odmah vraća {@link Ack} (prihvaćeno ili odbijeno uz razlog) i kasnije šalje
- * tačno jedan {@code operationFinished} za svaki prihvaćeni zahtev (TR-023). Arbitraža (FR-046, D19, t. 17):
+ * tačno jedan {@code operationFinished} za svaki prihvaćeni zahtev (TR-008). Arbitraža (FR-046, D19, t. 17):
  * promena servisa ima prioritet i otkazuje promenu kvaliteta; noviji tune zamenjuje stariji; Pause i promena
  * kvaliteta se međusobno isključuju (FR-033.03/04); tokom promene servisa Pause i kvalitet se odbijaju (P3).
  *
@@ -252,6 +252,19 @@ public final class IptvApi {
                 }, cfg.catalogRetryMs);
             }
         }
+    }
+
+    /** Poslednji TV ulaz je zatvoren. Katalog i API ostaju dostupni za sledeći onTune. */
+    public void endTvSession() {
+        mw.call(() -> {
+            session.release();
+            streamInfo.clear();
+            buffer.release();
+            clearNotice(Notice.NO_SIGNAL);
+            publishStatus();
+            publishStreamInfo();
+            return null;
+        });
     }
 
     /** A12/A13: završetak – otkazuju se aktivni zahtevi i oslobađaju resursi. */

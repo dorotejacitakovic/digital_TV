@@ -18,7 +18,7 @@ import m11.core.ts.PsiParser;
 /**
  * MW-12 Stream Info: povezuje rezultate sopstvenog PSI parsera (MW-11) sa identitetom aktivnog servisa i priprema
  * podatke za tehnički panel (HLR-040, HLR-041, US-023/024). Za svaku rutu se pravi novi parser koji dobija kopiju
- * TS-a iz niti prijema (metadata putanja, TR-020); rezultati se predaju niti middleware-a i primenjuju samo ako
+ * TS-a iz niti prijema (metadata putanja, TR-005); rezultati se predaju niti middleware-a i primenjuju samo ako
  * pripadaju aktuelnoj ruti (FR-040.04/05). Ne upravlja dekoderom (D25).
  */
 public final class StreamInfoTracker {

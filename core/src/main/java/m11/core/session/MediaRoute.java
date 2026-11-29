@@ -54,7 +54,8 @@ public final class MediaRoute implements AutoCloseable {
     }
 
     /** DESCRIBE → SETUP: proverava lokator i uspostavlja transport, bez početka isporuke. */
-    public void prepare(RtspClient.Transport transport) throws IOException {
+    public synchronized void prepare(RtspClient.Transport transport) throws IOException {
+        if (closed) throw new IOException("Ruta je zatvorena");
         rtsp.connect();
         rtsp.describe();
         if (transport == RtspClient.Transport.UDP) {
@@ -69,7 +70,8 @@ public final class MediaRoute implements AutoCloseable {
     }
 
     /** PLAY: početak isporuke; potrošači (bafer, parser) moraju biti povezani pre poziva. */
-    public void start() throws IOException {
+    public synchronized void start() throws IOException {
+        if (closed) throw new IOException("Ruta je zatvorena");
         receiver.start();
         rtsp.play();
     }
@@ -83,7 +85,7 @@ public final class MediaRoute implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed) return;
         closed = true;
         receiver.stop();

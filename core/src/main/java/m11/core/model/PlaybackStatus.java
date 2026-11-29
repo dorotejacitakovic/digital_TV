@@ -2,7 +2,7 @@ package m11.core.model;
 
 /**
  * Potvrđeno stanje reprodukcije (API 9.8 PlaybackStatus): getStatus() vraća poslednji snimak bez čekanja.
- * Prikaz koristi samo ove potvrđene vrednosti (TR-011, FR-028, FR-034/035).
+ * Prikaz koristi samo ove potvrđene vrednosti (FR-028, FR-034/035).
  */
 public final class PlaybackStatus {
     public final String serviceId;

@@ -1,0 +1,16 @@
+Pre: PID 7528; ch1/medium#7AA363066350CBB9 TCP interleaved=0 tsPackets=129493
+Posle: PID 7528; ch1/medium#6F8845F6128CA0F8 TCP interleaved=0 tsPackets=5282
+11-23 17:43:36.004  7528  7528 I M11     : TIF-01: nova TIF sesija za rs.m11.iptv/.tif.M11TvInputService
+11-23 17:43:36.718  7528  7550 I M11     : PLAY: prvi kadar → LIVE
+11-23 17:44:50.461  7528  7550 I M11     : SESSION: sesija oslobođena
+11-23 17:44:50.462  7528  7528 I M11     : TIF-01: TIF sesija oslobođena
+11-23 17:44:50.557  7528  7528 I M11     : TIF-01: nova TIF sesija za rs.m11.iptv/.tif.M11TvInputService
+11-23 17:44:50.885  7528  7550 I M11     : PLAY: prvi kadar → LIVE
+15:02:22.111 I/RTSP: → SETUP rtsp://10.0.2.2:18554/ch1/medium/track0
+15:02:22.111 I/RTSP: SETUP ch1/medium#7AA363066350CBB9 TCP interleaved=0
+15:02:22.126 I/RTSP: → PLAY rtsp://10.0.2.2:18554/ch1/medium
+15:03:36.541 I/RTSP: → TEARDOWN rtsp://10.0.2.2:18554/ch1/medium
+15:03:36.541 I/RTSP: sesija zatvorena ch1/medium#7AA363066350CBB9
+15:03:36.650 I/RTSP: → SETUP rtsp://10.0.2.2:18554/ch1/medium/track0
+15:03:36.650 I/RTSP: SETUP ch1/medium#6F8845F6128CA0F8 TCP interleaved=0
+15:03:36.652 I/RTSP: → PLAY rtsp://10.0.2.2:18554/ch1/medium

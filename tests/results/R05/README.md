@@ -3,7 +3,7 @@
 | Stavka | Vrednost |
 |---|---|
 | Provera | promena kvaliteta LOW → HIGH tokom LIVE prijema; sadržaj bafera preko granice G |
-| Zahtevi | FR-031.03/04, FR-032.01–05, NFR-007; odgovori na pitanja, tačka 16 |
+| Zahtevi | FR-031.03/04, FR-032.01–05, NFR-005; odgovori na pitanja, tačka 16 |
 | Test | `core/src/test/java/m11/core/CoreServerIntegrationTest.java` → `qualitySwitchLowToHighIsSeamlessInBuffer` |
 | Okruženje | Linux, JDK 21 i 25, Gradle 9.8.2, FFmpeg 6.x; simulacioni server SRV-02 (TCP interleaved) |
 | Datum | 28.11.2026. |

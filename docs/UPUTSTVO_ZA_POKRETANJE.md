@@ -3,9 +3,7 @@
 Ovo uputstvo vodi od praznog Windows računara do sistema koji radi: serveri na Windows-u i Android TV aplikacija u emulatoru.
 Svaki korak ima **proveru**, pa se uvek zna da li je korak uspeo pre prelaska na sledeći.
 
-> **Status (Deo 0–2):** serveri, test mediji i skripte su gotovi i testirani.
-> Android aplikacija (`app/`) dolazi u Delu 5. Do tada koraci 1–6 služe da pripremite okruženje
-> i proverite rizike **R01** (TIF na emulatoru) i **R02** (mreža emulator → host). Rezultate tih provera pošaljite meni (korak 10).
+> Ako već imate medije i TV emulator, počnite od koraka 4 (serveri), zatim pokrenite aplikaciju po koraku 7. U odeljku 7.4 su komande za listu kanala, programski vodič i dijalog kvaliteta.
 
 ---
 
@@ -64,7 +62,7 @@ Zatvorite i ponovo otvorite PowerShell.
 ### 1.3 SDK komponente i Android TV image
 U Android Studio-u: **More Actions → SDK Manager** (ili *Settings → Languages & Frameworks → Android SDK*):
 
-- kartica **SDK Platforms**: označite **Android 14.0 (API 34)**;
+- kartica **SDK Platforms**: instalirajte **Android SDK Platform 36** za prevođenje aplikacije (`compileSdk = 36`);
 - kartica **SDK Tools**: označite **Android SDK Platform-Tools**, **Android Emulator**, **Android SDK Build-Tools**;
 - kliknite **Apply** i prihvatite licence.
 
@@ -120,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1
 - Za brzu probu (1 minut petlje, za par minuta generisanja):
   `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Duration 60`
 - Na kraju se automatski pokreće provera. Mora da piše **`PROVERA MEDIJA: USPEŠNO`**, a izveštaj je u `media\manifest.txt`
-  (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-004 i O06.
+  (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-013 i O06.
   Kontrolne sume se upisuju i u `media\SHA256SUMS.txt`, u formatu koji proverava `install.ps1`.
 - Ako FFmpeg nije u Path-u: `... generate-media.ps1 -Ffmpeg "C:\ffmpeg\bin\ffmpeg.exe"`.
 
@@ -164,7 +162,9 @@ Log se istovremeno upisuje u `logs\servers_<datum>.log`.
 
 ## 5. Android TV emulator
 
-### 5.1 Pravljenje emulatora (AVD) `M11_ATV`
+### 5.1 Izbor Android TV emulatora
+
+Ako već imate Android TV virtuelni uređaj (npr. **TV**, API 36), pokrenite ga iz Device Manager-a. Za novi uređaj pratite sledeće korake
 1. Android Studio → **More Actions → Virtual Device Manager → Create Virtual Device** (ikonica „+“).
 2. Kategorija **TV** → profil **Television (1080p)** → *Next*.
 3. System image: kartica **x86 Images** → **API 34**, *Target* **Android TV** (ne „Google TV“, jer Google TV traži prijavu Google nalogom) → kliknite strelicu za preuzimanje → *Next*.
@@ -194,7 +194,7 @@ adb shell pm list packages | findstr /i "tv"
 
 ## 6. Provera mreže emulator → Windows (rizik R02)
 
-Ovo dokazuje da emulator dopire do naših servera, i to pre nego što postoji aplikacija. Serveri moraju biti pokrenuti (korak 4).
+Ovo dokazuje da emulator dopire do naših servera, i pre pokretanja aplikacije. Serveri moraju biti pokrenuti (korak 4).
 
 ```powershell
 # REST iz emulatora
@@ -225,7 +225,7 @@ Aplikacija je u modulu `app/` (paket `rs.m11.iptv`, AGP 9.4.1, Media3 ExoPlayer 
    `settings.gradle` sam pronalazi SDK u `%LOCALAPPDATA%\Android\Sdk` i upisuje `local.properties`; tek tada se modul `app` uključuje.
    - Ako se `app` ne pojavi u Project prozoru: **File → Sync Project with Gradle Files** još jednom.
    - Ako Sync prijavi grešku o JDK-u: *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* → **Embedded JDK (jbr-25)**.
-4. Gore u traci izaberite konfiguraciju **app** i uređaj **M11_ATV** (emulator mora biti pokrenut).
+4. Gore u traci izaberite konfiguraciju **app** i pokrenuti TV emulator (npr. **TV** ili **M11_ATV**).
 5. **Run ▶** (Shift+F10). Aplikacija se prevodi, instalira i pokreće u emulatoru.
 6. Logovi: donji panel **Logcat** → u filter upišite `tag:M11`.
 
@@ -244,7 +244,7 @@ adb logcat -s M11:*
 4. U logu redom: `APP: middleware spreman` → `TIF-02: kanali u TV Provider-u` → `TIF-01: onTune` → `SESSION: TUNING` → `RTSP: DESCRIBE … 200` →
    `PLAYER: prepare` → `PLAYER: prvi prikazani kadar` → `SESSION: ACTIVE` → `API: #… TUNE → SUCCESS`.
 
-### 7.4 Tasteri (Deo 5; puni ekrani – lista, EPG, izbor kvaliteta – dolaze u Delu 6)
+### 7.4 Tasteri Live TV ekrana
 
 | Taster | Akcija |
 |---|---|
@@ -252,17 +252,19 @@ adb logcat -s M11:*
 | 0–9, ENTER | direktan izbor kanala; ENTER potvrđuje odmah, inače posle 2 s; nepostojeći broj → poruka |
 | P (ili razmak) | pauza / nastavak |
 | V | Go LIVE |
-| Q | sledeći kvalitet (LOW → MEDIUM → HIGH → LOW); samo u LIVE režimu |
+| L / OK | lista kanala; ↑/↓ bira kanal, OK potvrđuje |
+| E / Guide | programski vodič; ↑/↓ bira emisiju, ←/→ menja kanal u vodiču, OK prikazuje detalje |
+| Q | dijalog LOW / MEDIUM / HIGH u LIVE režimu; OK potvrđuje |
 | + / − / M | jačina zvuka / mute |
 | I | info o kanalu i emisiji |
 | T | tehnički panel (sopstveni PAT/PMT parser, RTP statistika, bafer) |
 | Z | dijagnostika: test ton 440 Hz, 1 s, direktno kroz Android audio izlaz (mimo playera) |
 | Back / Esc | zatvara prikaz ili poništava unos broja |
 
-Za demonstraciju je zgodna i provera u **ugaonim oznakama**: posle `Q` (MEDIUM → HIGH) oznaka „Izabran“ odmah pokazuje
+Za demonstraciju je zgodna i provera u **ugaonim oznakama**: posle izbora HIGH u dijalogu `Q` oznaka „Izabran“ odmah pokazuje
 `→ HIGH (u toku)`, a „Gledate“ se menja u HIGH tek kad reprodukcija pređe granicu. U kadru se tada traka menja u „HIGH 1920x1080“, a vreme teče bez skoka.
 
-Detaljna lista provera za Deo 5 je u [`docs/PROVERA_DEO5.md`](PROVERA_DEO5.md).
+U vodiču oznaka **Sada** označava tekuću emisiju. Kada raspored nema opis emisije, videćete „Opis nije dostupan“. Pritisnite **Back/Esc** za povratak na kanal koji ste gledali. [Ručne provere na emulatoru](PROVERA_DEO5.md#provera-novih-prikaza)
 
 ---
 
@@ -273,7 +275,7 @@ Detaljna lista provera za Deo 5 je u [`docs/PROVERA_DEO5.md`](PROVERA_DEO5.md).
 | Prekid medijskog toka kanala 1 na 10 s | browser: <http://127.0.0.1:8555/admin/outage?channel=ch1&seconds=10> | posle 3 s poruka „Nema signala – pokušavam ponovo“, zatim automatski nastavak (FR-044/045) |
 | Prekid svih kanala | `.../admin/outage?channel=all&seconds=10` | isto |
 | REST nedostupan 30 s | <http://127.0.0.1:8080/admin/fail?seconds=30> | poruka o nedostupnosti, a gledanje se nastavlja (FR-043) |
-| Aktivne RTSP sesije | <http://127.0.0.1:8555/admin/sessions> | spisak sesija; posle promene kanala stara sesija nestaje (NFR-005) |
+| Aktivne RTSP sesije | <http://127.0.0.1:8555/admin/sessions> | spisak sesija; posle promene kanala stara sesija nestaje (FR-007.08, NFR-004) |
 
 ---
 
@@ -289,6 +291,7 @@ Detaljna lista provera za Deo 5 je u [`docs/PROVERA_DEO5.md`](PROVERA_DEO5.md).
 | ffplay radi, a emulator ne dobija odgovor | Koristite `10.0.2.2`, ne `127.0.0.1`. Proverite da li Firewall blokira Javu (*Windows Security → Firewall → Allow an app*). |
 | `FFmpeg nije uspeo` | Pogledajte `media\logs\ffmpeg_*.log`. Za problem sa fontom: `-Font "C:/Windows/Fonts/arial.ttf"`. |
 | Emulator je veoma spor ili se ne pokreće | Uključite Windows Hypervisor Platform (1.4); u AVD podešavanjima *Graphics: Hardware*. |
+| Vodič je prazan na sva tri kanala posle ažuriranja | Zaustavite stare servere sa Ctrl+C i ponovo pokrenite `tools\start-servers.ps1`. Ažurirani REST server generiše raspored i kada datum emulatora prethodi datumu na računaru. Ponovo pokrenite aplikaciju da učita raspored. |
 | Tasteri ne stižu do aplikacije | Korak 5.2; klikom na ekran emulatora vratite fokus na njega. |
 | Gradle Sync ne vidi modul `app` | Otvorili ste podfolder umesto korena, ili `local.properties` nema `sdk.dir`. |
 

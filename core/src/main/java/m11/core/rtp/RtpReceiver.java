@@ -10,7 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * MW-07 RTP Receiver: prima RTP pakete jedne rute, proverava zaglavlje (RFC 3550) i payload type 33 (MP2T,
  * RFC 2250), prati redosled po sequence broju, izdvaja MPEG-TS (FR-007.03/04) i grana ga ka baferu i PSI
- * parseru (TR-020, D25). Prekid prijema (nema paketa duže od roka) prijavljuje kao receiveLost, a ponovni
+ * parseru (TR-005, D25). Prekid prijema (nema paketa duže od roka) prijavljuje kao receiveLost, a ponovni
  * dolazak paketa kao receiveRestored (FR-044, odgovori tačka 18: rok 3 s).
  * onRtpPacket se poziva iz jedne niti transporta (RTSP interleaved ili UDP).
  */

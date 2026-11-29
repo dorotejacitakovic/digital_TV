@@ -2,7 +2,7 @@ package m11.core.api;
 
 import m11.core.model.ErrorCode;
 
-/** Neposredna potvrda prihvatanja ili odbijanja zahteva (API 9.2). Prihvatanje nije završetak (TR-023). */
+/** Neposredna potvrda prihvatanja ili odbijanja zahteva (API 9.2). Prihvatanje nije završetak (TR-008). */
 public final class Ack {
     public final boolean accepted;
     public final long requestId;

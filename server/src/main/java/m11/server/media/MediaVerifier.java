@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Provera generisanih medija (TR-004, O06): SPTS, program_number iz kataloga, isti PID-ovi u sva tri kvaliteta,
+ * Provera generisanih medija (TR-013, O06): SPTS, program_number iz kataloga, isti PID-ovi u sva tri kvaliteta,
  * GOP od 1 s i vremenska usklađenost ključnih kadrova LOW/MEDIUM/HIGH. Ako je dostupan ffprobe, njegov
  * nezavisni izveštaj se dodaje u media/manifest.txt zajedno sa SHA-256 kontrolnim sumama.
  */

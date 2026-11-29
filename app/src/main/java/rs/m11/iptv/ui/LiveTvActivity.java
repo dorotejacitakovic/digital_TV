@@ -1,6 +1,7 @@
 package rs.m11.iptv.ui;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.media.tv.TvView;
 import android.os.Bundle;
 import android.os.Handler;
@@ -39,9 +40,9 @@ import rs.m11.iptv.platform.AudioTest;
  * Live TV aplikacija (APP-01 View + APP-02 Controller; Deo 5 – PoC). Video ide kroz sopstveni TV ulaz:
  * TvView.tune(inputId, kanal) → TIF-01 onTune → IPTV API. M11 komande (Pause, Go LIVE, kvalitet, zvuk) idu
  * direktno IPTV API-ju u istom procesu (O18: TIF timeshift API se ne koristi). Prikaz koristi samo potvrđeno
- * stanje iz statusChanged (TR-011).
+ * stanje iz statusChanged.
  *
- * <p>Tasteri (odgovori t. 20): ↑/↓ kanal, 0–9 + ENTER broj, P/razmak pauza-nastavak, V Go LIVE, Q sledeći kvalitet,
+ * <p>Tasteri (odgovori t. 20): ↑/↓ kanal, 0–9 + ENTER broj, P/razmak pauza-nastavak, V Go LIVE, L lista, E vodič, Q izbor kvaliteta,
  * + / − / M zvuk, I info, T tehnički panel, Back zatvara prikaz.
  */
 @UnstableApi
@@ -54,6 +55,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private Middleware mw;
     private TvView tv;
     private TextView osd, info, tech, notice, digits;
+    private ProgramBrowser browser;
+    private AlertDialog qualityDialog;
     private String lastRequested;
     private boolean firstTuneDone;
     private PlaybackStatus status;
@@ -106,6 +109,9 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
     @Override
     protected void onDestroy() {
+        if (browser != null) browser.dismiss();
+        if (qualityDialog != null) qualityDialog.dismiss();
+        main.removeCallbacksAndMessages(null);
         mw.api.unsubscribe(this);
         tv.reset();
         super.onDestroy();
@@ -118,6 +124,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         new Thread(() -> {
             mw.provider.syncChannels(services); // TIF-02
             main.post(() -> {
+                if (browser != null) browser.refresh(true);
                 if (!firstTuneDone && !services.isEmpty()) {
                     firstTuneDone = true;
                     tuneService(services.get(0).id); // FR-006.02: najmanji broj
@@ -129,6 +136,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     @Override
     public void epgChanged() {
         main.post(() -> {
+            if (browser != null) browser.refresh(true);
             if (info.getVisibility() == View.VISIBLE && status != null) renderInfo(status.serviceId);
         });
         long now = System.currentTimeMillis();
@@ -293,7 +301,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
                     commitNumber(); // FR-010.02
                     return true;
                 }
-                return false;
+                openBrowser(false);
+                return true;
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_CHANNEL_UP:
                 zap(+1);
@@ -310,8 +319,15 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             case KeyEvent.KEYCODE_V:
                 mw.api.goLive();
                 return true;
+            case KeyEvent.KEYCODE_L:
+                openBrowser(false);
+                return true;
+            case KeyEvent.KEYCODE_E:
+            case KeyEvent.KEYCODE_GUIDE:
+                openBrowser(true);
+                return true;
             case KeyEvent.KEYCODE_Q:
-                nextQuality();
+                openQuality();
                 return true;
             case KeyEvent.KEYCODE_PLUS:
             case KeyEvent.KEYCODE_NUMPAD_ADD:
@@ -393,11 +409,53 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         tv.tune(mw.inputId, mw.provider.channelUri(serviceId));
     }
 
-    private void nextQuality() {
-        if (status == null || status.selectedQuality == null) return;
-        Quality[] all = Quality.values();
-        Quality q = all[(status.selectedQuality.ordinal() + 1) % all.length];
-        Ack a = mw.api.setQuality(q);
-        if (!a.accepted) mw.diag.i("APP", "kvalitet " + q + " odbijen: " + a.reason);
+    private void cancelNumberEntry() {
+        main.removeCallbacks(commitDigits);
+        digitBuffer.setLength(0);
+        digits.setVisibility(View.GONE);
+    }
+
+    private void openBrowser(boolean guide) {
+        cancelNumberEntry();
+        browser = new ProgramBrowser(this, mw.api, guide, id -> {
+            if (status != null && id.equals(status.serviceId) && !status.tuning) renderInfo(id);
+            else tuneService(id);
+        }, this::openQuality);
+        browser.setOnDismissListener(dialog -> browser = null);
+        browser.show();
+    }
+
+    private void openQuality() {
+        cancelNumberEntry();
+        PlaybackStatus current = mw.api.getStatus();
+        if (current == null || current.tuning || current.pendingQuality != null) {
+            showText("Sačekaj da se završi promena kanala ili kvaliteta.", false);
+            return;
+        }
+        if (current.mode != PlaybackMode.LIVE || current.signalLost) {
+            showText("Izbor kvaliteta je dostupan tokom gledanja uživo uz aktivan signal.", false);
+            return;
+        }
+        Quality[] qualities = Quality.values();
+        String[] names = new String[qualities.length];
+        for (int i = 0; i < qualities.length; i++) names[i] = qualities[i].name();
+        int selected = current.selectedQuality == null ? -1 : current.selectedQuality.ordinal();
+        qualityDialog = new AlertDialog.Builder(this)
+                .setTitle("Izbor kvaliteta slike")
+                .setSingleChoiceItems(names, selected, (dialog, index) -> {
+                    dialog.dismiss();
+                    Ack ack = mw.api.setQuality(qualities[index]);
+                    if (!ack.accepted) showText("Promena kvaliteta trenutno nije dostupna.", false);
+                })
+                .setNegativeButton("Otkaži", null)
+                .setOnKeyListener((dialog, code, event) -> {
+                    if (code != KeyEvent.KEYCODE_ESCAPE) return false;
+                    if (event.getAction() == KeyEvent.ACTION_UP) dialog.dismiss();
+                    return true;
+                }).create();
+        qualityDialog.setOnDismissListener(dialog -> qualityDialog = null);
+        qualityDialog.show();
+        qualityDialog.getListView().requestFocus();
+        qualityDialog.getListView().setSelection(Math.max(0, selected));
     }
 }
