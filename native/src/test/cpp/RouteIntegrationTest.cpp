@@ -126,7 +126,9 @@ TEST(route_rtspTcpRouteFeedsBufferAndOwnPsiParser) {
     r->addSink(&psiBranch); // metadata grana
     r->open(RtspClient::Transport::TcpInterleaved);
     sleepMs(2'500);
+    m11::RtpStats st = r->receiver().stats();
     r->close(); // posle zatvaranja niko više ne piše u parser
+    CHECK_MSG(st.bitrateBps > 0, "protok rute: " << st.toString());
     std::lock_guard<std::mutex> g(rec.m);
     CHECK_MSG(rec.pat != nullptr, "PAT parsiran iz primljenog toka (HLR-038)");
     CHECK_EQ(rec.pat->pmtPidOf(101), 0x1000);

@@ -12,7 +12,7 @@ public final class PatTable {
     public final Map<Integer, Integer> programs;
     public final int networkPid;
 
-    PatTable(int tsid, int version, Map<Integer, Integer> programs, int networkPid) {
+    public PatTable(int tsid, int version, Map<Integer, Integer> programs, int networkPid) {
         this.transportStreamId = tsid;
         this.version = version;
         this.programs = Collections.unmodifiableMap(new LinkedHashMap<>(programs));

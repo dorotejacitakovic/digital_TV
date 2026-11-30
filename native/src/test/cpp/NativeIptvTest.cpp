@@ -77,6 +77,15 @@ struct Recorder : m11::ApiListener {
     }
     void onEpgChanged() override {}
     void onVolumeOutput(float) override {}
+    m11::StreamInfoSnapshot info;
+    void onStreamInfo(const m11::StreamInfoSnapshot &s) override {
+        std::lock_guard<std::mutex> g(m);
+        info = s;
+    }
+    m11::StreamInfoSnapshot streamInfo() {
+        std::lock_guard<std::mutex> g(m);
+        return info;
+    }
 
     std::optional<Outcome> await(int64_t id, int ms) {
         std::unique_lock<std::mutex> lock(m);
@@ -493,6 +502,46 @@ TEST(api_outageShowsNoSignalAndRecoversAutomatically) {
     CHECK_EQ(s.serviceId, std::string("ch3"));
     std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
     CHECK(f.rec.snapshot().videoAvailable);
+}
+
+TEST(api_streamInfoFromOwnPsiParser) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch2") == Outcome::Success);
+    m11::StreamInfoSnapshot si;
+    for (int i = 0; i < 50 && si.psiState != m11::PsiState::Received; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        si = f.rec.streamInfo();
+    }
+    CHECK_MSG(si.psiState == m11::PsiState::Received, "PAT/PMT primljeni (FR-041)");
+    CHECK_EQ(si.serviceId, std::string("ch2"));
+    CHECK(si.pat && si.pat->pmtPidOf(102) == 0x1000); // HLR-038
+    CHECK(si.pmt && si.pmt->programNumber == 102 && si.pmt->pcrPid == 0x100); // HLR-039, FR-040.02
+    CHECK_EQ(si.pmt->streams.size(), size_t(2));
+    CHECK_EQ(si.pmt->streams[0].streamType, 0x1B);
+    CHECK_EQ(si.pmt->streams[1].streamType, 0x0F);
+    CHECK_EQ(si.expectedProgramNumber, 102); // ugovor identiteta REST ↔ PMT (FR-040.03)
+    CHECK_EQ(si.crcErrors, 0);
+    // snimak se objavljuje jednom u sekundi, a protok se računa tek posle prve sekunde prijema
+    for (int i = 0; i < 40 && f.rec.streamInfo().bitrateBps == 0; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    si = f.rec.streamInfo();
+    CHECK_MSG(si.rtpPackets > 100 && si.rtpLost == 0 && si.bitrateBps > 0,
+              "RTP " << si.rtpPackets << ", izgubljeno " << si.rtpLost << ", " << si.bitrateBps << " b/s");
+    CHECK(si.bufferedMs > 0 && si.bufferCapacityMs == 60'000);
+    // promena kvaliteta: nova ruta → novi parser, podaci se ponovo primaju (FR-040.04/05)
+    CHECK(f.commandAndWait(f.api->setQuality(m11::Quality::Low), "kvalitet") == Outcome::Success);
+    for (int i = 0; i < 50; i++) {
+        si = f.rec.streamInfo();
+        if (si.quality == m11::Quality::Low && si.psiState == m11::PsiState::Received) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    CHECK(si.quality == m11::Quality::Low && si.psiState == m11::PsiState::Received);
+    f.api->endTvSession();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    CHECK(f.rec.streamInfo().serviceId.empty()); // nema aktivnog toka
 }
 
 TEST(api_unknownServiceIsRejected) {

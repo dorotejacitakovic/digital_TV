@@ -29,6 +29,14 @@ public final class NativeBridge {
 
         void onVolumeOutput(float volume);
 
+        /**
+         * Tehnički panel (MW-12). serviceId null = nema aktivnog toka. pat: {tsid, verzija, NIT PID,
+         * (program, PMT PID)…}, pmt: {program, PMT PID, verzija, PCR PID, (stream_type, PID)…}; null = nije primljena.
+         */
+        void onStreamInfo(String serviceId, int quality, int psiState, int[] pat, int[] pmt, int expectedProgram,
+                          int crcErrors, long rtpPackets, long rtpLost, long bitrateBps, long bufferedMs,
+                          long bufferCapacityMs);
+
         void playerPrepare(long token, long readerId, long keyPts, boolean play);
 
         void playerPlay();
@@ -59,6 +67,7 @@ public final class NativeBridge {
         public long retryFastMs = 2_000;
         public long retryFastWindowMs = 30_000;
         public long retrySlowMs = 10_000;
+        public long psiTimeoutMs = 5_000;
     }
 
     private final Callbacks callbacks;
@@ -69,7 +78,7 @@ public final class NativeBridge {
         this.handle = nativeCreate(this, c.restBaseUrl, c.restTimeoutMs, c.rtspTimeoutMs, c.tuneTimeoutMs,
                 c.receiveLossTimeoutMs, c.bufferCapacityMs, c.bufferMaxBytes, c.catalogRetryMs, c.volumeStep,
                 c.initialVolume, c.statusTickMs, c.liveThresholdMs, c.qualityTimeoutMs, c.retryFastMs,
-                c.retryFastWindowMs, c.retrySlowMs);
+                c.retryFastWindowMs, c.retrySlowMs, c.psiTimeoutMs);
         if (handle == 0) throw new IllegalStateException("nativni middleware nije napravljen");
     }
 
@@ -157,6 +166,14 @@ public final class NativeBridge {
     private void onVolumeOutput(float volume) { callbacks.onVolumeOutput(volume); }
 
     @SuppressWarnings("unused")
+    private void onStreamInfo(String serviceId, int quality, int psiState, int[] pat, int[] pmt, int expectedProgram,
+                              int crcErrors, long rtpPackets, long rtpLost, long bitrateBps, long bufferedMs,
+                              long bufferCapacityMs) {
+        callbacks.onStreamInfo(serviceId, quality, psiState, pat, pmt, expectedProgram, crcErrors, rtpPackets, rtpLost,
+                bitrateBps, bufferedMs, bufferCapacityMs);
+    }
+
+    @SuppressWarnings("unused")
     private void playerPrepare(long token, long readerId, long keyPts, boolean play) {
         callbacks.playerPrepare(token, readerId, keyPts, play);
     }
@@ -179,7 +196,7 @@ public final class NativeBridge {
                                             long bufferMaxBytes, long catalogRetryMs, int volumeStep,
                                             int initialVolume, long statusTickMs, long liveThresholdMs,
                                             long qualityTimeoutMs, long retryFastMs, long retryFastWindowMs,
-                                            long retrySlowMs);
+                                            long retrySlowMs, long psiTimeoutMs);
     private static native void nativeDestroy(long h);
     private static native int nativeState(long h);
     private static native long nativeInitialize(long h);

@@ -9,7 +9,7 @@ public final class PmtTable {
         public final int streamType;
         public final int pid;
 
-        Stream(int streamType, int pid) {
+        public Stream(int streamType, int pid) {
             this.streamType = streamType;
             this.pid = pid;
         }
@@ -34,7 +34,7 @@ public final class PmtTable {
     public final int pcrPid;
     public final List<Stream> streams;
 
-    PmtTable(int programNumber, int pmtPid, int version, int pcrPid, List<Stream> streams) {
+    public PmtTable(int programNumber, int pmtPid, int version, int pcrPid, List<Stream> streams) {
         this.programNumber = programNumber;
         this.pmtPid = pmtPid;
         this.version = version;

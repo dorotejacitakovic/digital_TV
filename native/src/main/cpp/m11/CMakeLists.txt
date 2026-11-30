@@ -14,6 +14,7 @@ add_library(m11core STATIC
         rtp/RtpReceiver.cpp
         rtp/UdpRtpSource.cpp
         session/MediaRoute.cpp
+        stream/StreamInfoTracker.cpp
         ts/Crc32Mpeg.cpp
         ts/SectionAssembler.cpp
         ts/PsiTables.cpp

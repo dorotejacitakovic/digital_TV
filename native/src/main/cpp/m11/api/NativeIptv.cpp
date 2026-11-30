@@ -41,8 +41,10 @@ NativeIptv::NativeIptv(NativeConfig cfg, ApiListener &listener, NativePlayer &pl
                        EventLoop::Task loopStart, EventLoop::Task loopStop)
         : cfg_(std::move(cfg)), listener_(listener), player_(player), diag_(diag), clock_(clock),
           buffer_(cfg_.bufferCapacityMs, cfg_.bufferMaxBytes, diag), rest_(cfg_.restBaseUrl, cfg_.restTimeoutMs, diag),
+          streamInfo_(loop_, diag, buffer_, cfg_.psiTimeoutMs),
           volume_(cfg_.initialVolume), loop_("m11-native-mw", std::move(loopStart), std::move(loopStop)) {
     // Granica kvaliteta se upisuje u niti prijema; odluka se donosi u niti petlje.
+    streamInfo_.setChangeListener([this] { publishStreamInfo(); });
     buffer_.setListener([this](int64_t routeId, Quality q, int64_t) {
         loop_.post([this, routeId, q] { onQualityBoundary(routeId, q); });
     });
@@ -96,6 +98,7 @@ Ack NativeIptv::initialize() {
             tick_ = loop_.scheduleRepeating([this] {
                 tickPlayback(); // P07, FR-029.02
                 publishStatus();
+                publishStreamInfo();
             }, cfg_.statusTickMs);
         }
         return Ack::accepted(id);
@@ -312,6 +315,7 @@ void NativeIptv::onTunePrepared(int64_t token, std::shared_ptr<MediaRoute> route
     signalLost_ = false; // nova sesija; stari prekid se ne prenosi
     clearNotice(Notice::NoSignal);
     attachRoute(route);
+    streamInfo_.newRoute(route, *activeService_, route->quality);
     if (old && old != route) closeRoute(old);
     io_.execute([this, token, route] {
         try {
@@ -754,6 +758,7 @@ void NativeIptv::onQualityBoundary(int64_t routeId, Quality q) {
     stopWatchdog();
     activeRoute_ = c;
     attachRoute(c);
+    streamInfo_.newRoute(c, *activeService_, q); // FR-040.04/05
     globalQuality_ = q; // FR-031.05, FR-035.02
     candidate_.reset();
     loop_.cancel(qualityDeadline_);
@@ -920,6 +925,7 @@ void NativeIptv::onRetryOpened(std::shared_ptr<MediaRoute> r) {
     buffer_.continueWithRoute(r->routeId, r->quality); // isti servis: bafer se čuva, granica na nastavku
     activeRoute_ = r;
     attachRoute(r);
+    streamInfo_.newRoute(r, *activeService_, r->quality);
     if (old) closeRoute(old);
     io_.execute([this, r] {
         try {
@@ -980,6 +986,8 @@ void NativeIptv::endTvSession() {
         signalLost_ = false;
         buffer_.release();
         clearNotice(Notice::NoSignal);
+        streamInfo_.clear();
+        publishStreamInfo();
         diag_.i(kSession, "sesija oslobođena");
         publishStatus();
         return 0;
@@ -1005,6 +1013,7 @@ Ack NativeIptv::release() {
             closeRoute(activeRoute_);
             activeRoute_.reset();
             activeService_.reset();
+            streamInfo_.clear();
             buffer_.release();
             state_ = ApiState::Closed;
             diag_.i(kApi, "#" + std::to_string(id) + " RELEASE → SUCCESS");
@@ -1091,6 +1100,8 @@ void NativeIptv::showNotice(Notice n) {
 void NativeIptv::clearNotice(Notice n) {
     if (activeNotices_.erase(n) > 0) listener_.onNotice(n, false);
 }
+
+void NativeIptv::publishStreamInfo() { listener_.onStreamInfo(streamInfo_.snapshot()); }
 
 void NativeIptv::publishStatus() {
     StatusSnapshot s;

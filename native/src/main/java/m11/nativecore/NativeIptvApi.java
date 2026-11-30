@@ -3,6 +3,7 @@ package m11.nativecore;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,14 +25,16 @@ import m11.core.model.StreamInfo;
 import m11.core.platform.Diag;
 import m11.core.playback.PlaybackController;
 import m11.core.playback.PlayerPort;
+import m11.core.ts.PatTable;
+import m11.core.ts.PmtTable;
 
 /**
  * IPTV API (ugovor {@link Iptv}) čija je logika u nativnom middleware-u (C++). Ova klasa samo prevodi pozive i
  * događaje preko {@link NativeBridge} (jedina JNI granica) i pravi iste modele ({@link PlaybackStatus},
  * {@link Service}…) koje korisnički interfejs koristi i za Java ulaz.
  *
- * <p>Koraci 7–9: katalog i EPG, promena servisa i zapping, reprodukcija (LIVE, pauza, nastavak, ODLOŽENO, Go
- * LIVE), zvuk. Kvalitet i tehnički panel se na C++ ulazu dodaju u narednim koracima; do tada NOT_AVAILABLE.
+ * <p>Sve funkcije Java ulaza: katalog i EPG, promena servisa i zapping, reprodukcija (LIVE, pauza, nastavak,
+ * ODLOŽENO, Go LIVE), promena kvaliteta, prekid i oporavak, zvuk i tehnički panel (sopstveni PAT/PMT parser u C++).
  */
 public final class NativeIptvApi implements Iptv {
     /** Priprema playera nad izvorom čitanja nativnog bafera (u aplikaciji: ExoPlayerAdapter.prepareSource). */
@@ -52,6 +55,7 @@ public final class NativeIptvApi implements Iptv {
     private static final Notice[] NOTICES = Notice.values();
     private static final PlaybackMode[] MODES = PlaybackMode.values();
     private static final Quality[] QUALITIES = Quality.values();
+    private static final StreamInfo.PsiState[] PSI_STATES = StreamInfo.PsiState.values();
 
     private final Diag diag;
     private final PlayerPort player;
@@ -61,6 +65,7 @@ public final class NativeIptvApi implements Iptv {
     private volatile PlaybackStatus status;
     private volatile List<Service> services = Collections.emptyList();
     private volatile PlaybackController.VolumeOutput volumeOutput;
+    private volatile StreamInfo streamInfo;
 
     public NativeIptvApi(NativeBridge.Config config, PlayerPort player, SourcePlayer sourcePlayer, Diag diag) {
         this.diag = diag;
@@ -90,11 +95,6 @@ public final class NativeIptvApi implements Iptv {
         return r > 0 ? Ack.accepted(r) : Ack.rejected(ERRORS[(int) (-r - 1)]);
     }
 
-    private Ack notYet(String what) {
-        diag.i(TAG, what + " na C++ ulazu još nije dostupno");
-        return Ack.rejected(ErrorCode.NOT_AVAILABLE);
-    }
-
     private Service byId(String id) {
         if (id == null) return null;
         for (Service s : services) if (s.id.equals(id)) return s;
@@ -107,7 +107,7 @@ public final class NativeIptvApi implements Iptv {
     @Override public IptvApi.State state() { return STATES[bridge.state()]; }
     @Override public PlaybackStatus getStatus() { return status; }
     @Override public List<Service> getServices() { return services; }
-    @Override public StreamInfo getStreamInfo() { return null; }
+    @Override public StreamInfo getStreamInfo() { return streamInfo; }
 
     @Override
     public NowNext getNowNext(String serviceId) {
@@ -223,6 +223,31 @@ public final class NativeIptvApi implements Iptv {
         @Override
         public void onEpgChanged() {
             for (IptvListener l : listeners) l.epgChanged();
+        }
+
+        @Override
+        public void onStreamInfo(String serviceId, int quality, int psiState, int[] pat, int[] pmt, int expectedProgram,
+                                 int crcErrors, long rtpPackets, long rtpLost, long bitrateBps, long bufferedMs,
+                                 long bufferCapacityMs) {
+            StreamInfo si = null;
+            if (serviceId != null) {
+                PatTable patTable = null;
+                if (pat != null) {
+                    Map<Integer, Integer> programs = new LinkedHashMap<>();
+                    for (int i = 3; i + 1 < pat.length; i += 2) programs.put(pat[i], pat[i + 1]);
+                    patTable = new PatTable(pat[0], pat[1], programs, pat[2]);
+                }
+                PmtTable pmtTable = null;
+                if (pmt != null) {
+                    List<PmtTable.Stream> streams = new ArrayList<>();
+                    for (int i = 4; i + 1 < pmt.length; i += 2) streams.add(new PmtTable.Stream(pmt[i], pmt[i + 1]));
+                    pmtTable = new PmtTable(pmt[0], pmt[1], pmt[2], pmt[3], streams);
+                }
+                si = new StreamInfo(serviceId, QUALITIES[quality], PSI_STATES[psiState], patTable, pmtTable,
+                        expectedProgram, crcErrors, rtpPackets, rtpLost, bitrateBps, bufferedMs, bufferCapacityMs);
+            }
+            streamInfo = si;
+            for (IptvListener l : listeners) l.streamInfoChanged(si);
         }
 
         @Override

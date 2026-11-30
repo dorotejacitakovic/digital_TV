@@ -32,6 +32,12 @@ public:
     RtpReceiver &receiver() { return receiver_; }
     RtspClient &rtsp() { return rtsp_; }
     void addSink(TsSink *sink) { receiver_.addSink(sink); }
+    /** Potrošač koji ruta poseduje (npr. PSI parser rute): živi koliko i ruta. */
+    void addOwnedSink(std::shared_ptr<TsSink> sink) {
+        receiver_.addSink(sink.get());
+        std::lock_guard<std::mutex> g(mutex_);
+        ownedSinks_.push_back(std::move(sink));
+    }
     bool hasSink(TsSink *sink) const { return receiver_.hasSink(sink); }
 
     /** DESCRIBE → SETUP → PLAY (FR-007.02/03); posle povratka RTP paketi teku ka prijemniku. @throws */
@@ -49,6 +55,7 @@ private:
     RtspClient rtsp_;
     RtpReceiver receiver_;
     std::unique_ptr<UdpRtpSource> udp_;
+    std::vector<std::shared_ptr<TsSink>> ownedSinks_;
     mutable std::mutex mutex_;
     bool closed_ = false;
 };

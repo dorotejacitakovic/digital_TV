@@ -85,7 +85,7 @@ class Bridge final : public m11::ApiListener, public m11::NativePlayer {
 public:
     jobject self = nullptr; // globalna referenca na NativeBridge
     jclass cls = nullptr;   // globalna referenca na klasu
-    jmethodID mStatus{}, mServices{}, mFinished{}, mNotice{}, mEpg{}, mVolume{};
+    jmethodID mStatus{}, mServices{}, mFinished{}, mNotice{}, mEpg{}, mVolume{}, mStreamInfo{};
     jmethodID mPrepare{}, mPlay{}, mPause{}, mStop{}, mCurrentPts{};
     std::unique_ptr<m11::NativeIptv> api;
     std::atomic<int> inflight{0};
@@ -184,6 +184,40 @@ public:
         checkException(env, "onVolumeOutput");
     }
 
+    /**
+     * Tehnički panel: PAT kao int[]{tsid, verzija, NIT PID, (program, PMT PID)…}, PMT kao
+     * int[]{program, PMT PID, verzija, PCR PID, (stream_type, PID)…}; null = tabela još nije primljena.
+     */
+    void onStreamInfo(const m11::StreamInfoSnapshot &s) override {
+        JNIEnv *env = tlsEnv;
+        LocalFrame f(env);
+        if (!f.ok()) return;
+        jstring sid = s.serviceId.empty() ? nullptr : env->NewStringUTF(s.serviceId.c_str());
+        jintArray pat = nullptr, pmt = nullptr;
+        if (s.pat) {
+            std::vector<jint> v{s.pat->transportStreamId, s.pat->version, s.pat->networkPid};
+            for (const auto &p : s.pat->programs) {
+                v.push_back(p.programNumber);
+                v.push_back(p.pmtPid);
+            }
+            pat = env->NewIntArray(jsize(v.size()));
+            env->SetIntArrayRegion(pat, 0, jsize(v.size()), v.data());
+        }
+        if (s.pmt) {
+            std::vector<jint> v{s.pmt->programNumber, s.pmt->pmtPid, s.pmt->version, s.pmt->pcrPid};
+            for (const auto &st : s.pmt->streams) {
+                v.push_back(st.streamType);
+                v.push_back(st.pid);
+            }
+            pmt = env->NewIntArray(jsize(v.size()));
+            env->SetIntArrayRegion(pmt, 0, jsize(v.size()), v.data());
+        }
+        env->CallVoidMethod(self, mStreamInfo, sid, jint(s.quality), jint(s.psiState), pat, pmt,
+                            jint(s.expectedProgramNumber), jint(s.crcErrors), jlong(s.rtpPackets), jlong(s.rtpLost),
+                            jlong(s.bitrateBps), jlong(s.bufferedMs), jlong(s.bufferCapacityMs));
+        checkException(env, "onStreamInfo");
+    }
+
     // ------------------------------------------------------------- NativePlayer (nit petlje → Java player)
     void prepare(int64_t token, int64_t readerId, int64_t keyPts, bool play) override {
         JNIEnv *env = tlsEnv;
@@ -249,7 +283,7 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
                           jlong tuneTimeoutMs, jlong receiveLossTimeoutMs, jlong bufferCapacityMs, jlong bufferMaxBytes,
                           jlong catalogRetryMs, jint volumeStep, jint initialVolume, jlong statusTickMs,
                           jlong liveThresholdMs, jlong qualityTimeoutMs, jlong retryFastMs, jlong retryFastWindowMs,
-                          jlong retrySlowMs) {
+                          jlong retrySlowMs, jlong psiTimeoutMs) {
     auto *b = new Bridge();
     b->self = env->NewGlobalRef(self);
     jclass local = env->GetObjectClass(self);
@@ -261,13 +295,14 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
     b->mNotice = env->GetMethodID(b->cls, "onNotice", "(IZ)V");
     b->mEpg = env->GetMethodID(b->cls, "onEpgChanged", "()V");
     b->mVolume = env->GetMethodID(b->cls, "onVolumeOutput", "(F)V");
+    b->mStreamInfo = env->GetMethodID(b->cls, "onStreamInfo", "(Ljava/lang/String;II[I[IIIJJJJJ)V");
     b->mPrepare = env->GetMethodID(b->cls, "playerPrepare", "(JJJZ)V");
     b->mPlay = env->GetMethodID(b->cls, "playerPlay", "()V");
     b->mPause = env->GetMethodID(b->cls, "playerPause", "()V");
     b->mStop = env->GetMethodID(b->cls, "playerStop", "()V");
     b->mCurrentPts = env->GetMethodID(b->cls, "playerCurrentPts", "()J");
     if (env->ExceptionCheck() || !b->mStatus || !b->mServices || !b->mFinished || !b->mNotice || !b->mEpg
-        || !b->mVolume || !b->mPrepare || !b->mPlay || !b->mPause || !b->mStop || !b->mCurrentPts) {
+        || !b->mVolume || !b->mStreamInfo || !b->mPrepare || !b->mPlay || !b->mPause || !b->mStop || !b->mCurrentPts) {
         gDiag.e("JNI", "NativeBridge: povratna metoda nije pronađena");
         env->DeleteGlobalRef(b->self);
         env->DeleteGlobalRef(b->cls);
@@ -291,6 +326,7 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
     cfg.retryFastMs = retryFastMs;
     cfg.retryFastWindowMs = retryFastWindowMs;
     cfg.retrySlowMs = retrySlowMs;
+    cfg.psiTimeoutMs = psiTimeoutMs;
     b->api = std::make_unique<m11::NativeIptv>(cfg, *b, *b, gDiag, m11::Clock::system(), &Bridge::attachLoopThread,
                                                &Bridge::detachLoopThread);
     return reinterpret_cast<jlong>(b);

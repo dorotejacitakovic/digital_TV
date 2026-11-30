@@ -79,6 +79,7 @@ public final class Middleware {
         nc.retryFastMs = config.retryFastMs;
         nc.retryFastWindowMs = config.retryFastWindowMs;
         nc.retrySlowMs = config.retrySlowMs;
+        nc.psiTimeoutMs = config.psiTimeoutMs;
         return new NativeIptvApi(nc, player, (token, reader, keyPts, play) ->
                 player.prepareSource(token, reader::read, keyPts, play), diag);
     }

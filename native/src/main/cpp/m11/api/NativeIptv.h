@@ -16,6 +16,7 @@
 #include "m11/platform/EventLoop.h"
 #include "m11/service/Services.h"
 #include "m11/session/MediaRoute.h"
+#include "m11/stream/StreamInfoTracker.h"
 
 #include <atomic>
 #include <map>
@@ -48,6 +49,8 @@ struct NativeConfig {
     int64_t retryFastMs = 2'000;
     int64_t retryFastWindowMs = 30'000;
     int64_t retrySlowMs = 10'000;
+    /** „PAT/PMT nisu primljeni“ posle 5 s (t. 22). */
+    int64_t psiTimeoutMs = 5'000;
     int64_t epgHorizonMs = int64_t(24) * 3'600'000;
     int64_t epgMaxAgeMs = 5 * 60'000;
 };
@@ -81,6 +84,8 @@ public:
     virtual void onNotice(Notice n, bool active) = 0;
     virtual void onEpgChanged() = 0;
     virtual void onVolumeOutput(float volume) = 0;
+    /** Tehnički panel (MW-12): pri promeni i jednom u sekundi; serviceId prazan = nema aktivnog toka. */
+    virtual void onStreamInfo(const StreamInfoSnapshot &info) = 0;
 };
 
 /** Ugovor prema playeru (MW-10 u Javi, PAL). Pozivi dolaze iz niti petlje. */
@@ -212,6 +217,7 @@ private:
     void clearNotice(Notice n);
     Ack volumeDone();
     void publishStatus();
+    void publishStreamInfo();
     bool accepting() const { return state_ == ApiState::Ready || state_ == ApiState::OperationPending; }
 
     const NativeConfig cfg_;
@@ -223,6 +229,7 @@ private:
     RestClient rest_;
     ServiceCatalog catalog_;
     EpgManager epg_;
+    StreamInfoTracker streamInfo_; // koristi loop_ tek posle konstrukcije (petlja je deklarisana poslednja)
     std::atomic<ApiState> state_{ApiState::New};
 
     // čitači bafera koje player koristi (pristup i iz niti playera)
