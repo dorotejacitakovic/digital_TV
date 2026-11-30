@@ -144,6 +144,22 @@ public final class PlaybackController {
     /** Tokom odložene reprodukcije sledeći deo je prepisan: skok na najstariji dostupni deo (t. 14, D17). */
     public void onReadExpired(long t) {
         if (t != token || state == State.INACTIVE) return;
+        if (pendingFirstFrame != null) {
+            // Priprema (npr. nastavak od najstarijeg dela posle prepisane pauze) je prepisana pre prvog kadra:
+            // ponavlja se, a operacija koja čeka prvi kadar ostaje ista (inače bi ostala bez ishoda).
+            PlaybackMode m = modeAfterFirstFrame != null ? modeAfterFirstFrame : PlaybackMode.DELAYED;
+            long pos = m == PlaybackMode.LIVE ? buffer.newestPlayable() : buffer.oldestPlayable();
+            Done d = pendingFirstFrame;
+            if (pos < 0) {
+                pendingFirstFrame = null;
+                state = State.STALLED;
+                d.finished(false, "nema dostupnog sadržaja");
+                return;
+            }
+            diag.w(TAG, "pozicija pripreme prepisana pre prvog kadra – ponovo od " + pos);
+            prepare(pos, true, m, d);
+            return;
+        }
         if (state == State.PAUSED) {
             // Player je u pauzi čitao unapred, a taj deo je prepisan. Slika ostaje na kadru pauze;
             // o nastavku odlučuje resume() prema poziciji pauze u baferu (FR-026).
