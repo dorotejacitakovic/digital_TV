@@ -255,6 +255,7 @@ adb logcat -s M11:*
 | L / OK | lista kanala; ↑/↓ bira kanal, OK potvrđuje |
 | E / Guide | programski vodič; ↑/↓ bira emisiju, ←/→ menja kanal u vodiču, OK prikazuje detalje |
 | Q | dijalog LOW / MEDIUM / HIGH u LIVE režimu; OK potvrđuje |
+| N | prelazak na drugi TV ulaz (Java ↔ C++); isto radi dugme „Ulaz: Java / C++“ u listi kanala. Aktivan ulaz piše u gornjem desnom uglu („Ulaz: Java“ / „Ulaz: C++“) |
 | + / − / M | jačina zvuka / mute |
 | I | info o kanalu i emisiji |
 | T | tehnički panel (sopstveni PAT/PMT parser, RTP statistika, bafer) |

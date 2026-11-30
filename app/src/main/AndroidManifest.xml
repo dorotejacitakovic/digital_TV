@@ -36,7 +36,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Druga ikonica „M11 IPTV (C++)“: ista aktivnost, iza nje nativni middleware (m11.middleware = native) -->
+        <!-- Live TV ekran C++ ulaza: ista aktivnost, iza nje nativni middleware (m11.middleware = native).
+             Android TV launcher prikazuje jednu ikonicu po aplikaciji, pa se ulaz bira u aplikaciji (taster N,
+             dugme „Ulaz: Java / C++“); ovaj alias se koristi za prelazak i za direktno pokretanje (adb, Android Studio). -->
         <activity-alias
             android:name=".ui.LiveTvNativeActivity"
             android:banner="@drawable/banner_native"
@@ -44,11 +46,7 @@
             android:icon="@drawable/banner_native"
             android:label="@string/app_name_native"
             android:targetActivity=".ui.LiveTvActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
+            <!-- bez launcher kategorija: ikonica aplikacije uvek otvara Java ulaz (jednoznačno pokretanje) -->
             <meta-data
                 android:name="m11.middleware"
                 android:value="native" />

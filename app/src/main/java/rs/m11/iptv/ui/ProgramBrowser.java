@@ -35,14 +35,17 @@ final class ProgramBrowser extends Dialog {
     private final SimpleDateFormat end = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final Button toggle;
     private final String activeAtOpen;
+    private final String inputName;
     private final List<EpgEvent> visibleEvents = new ArrayList<>();
     private AlertDialog details;
     private boolean guide;
     private String channel;
 
-    ProgramBrowser(Context context, Iptv api, boolean guide, Consumer<String> watch, Runnable quality) {
+    ProgramBrowser(Context context, Iptv api, boolean guide, Consumer<String> watch, Runnable quality,
+                   String inputName, Runnable switchInput) {
         super(context, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
         this.api = api;
+        this.inputName = inputName;
         this.watch = watch;
         this.guide = guide;
         PlaybackStatus status = api.getStatus();
@@ -66,6 +69,7 @@ final class ProgramBrowser extends Dialog {
         toggle = button(actions, "", this::toggleMode);
         button(actions, "Kvalitet", () -> { dismiss(); quality.run(); });
         button(actions, "Nazad na TV", this::dismiss);
+        button(actions, "Ulaz: Java / C++", () -> { dismiss(); switchInput.run(); });
 
         list = new ListView(context);
         page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -144,7 +148,7 @@ final class ProgramBrowser extends Dialog {
         for (Service s : services) if (s.id.equals(channel)) target = s.id;
         if (target == null && !services.isEmpty()) target = services.get(0).id;
         channel = target;
-        heading.setText(guide ? "Programski vodič" : "Lista kanala");
+        heading.setText((guide ? "Programski vodič" : "Lista kanala") + "   ·   ulaz " + inputName);
         toggle.setText(guide ? "Lista kanala" : "Programski vodič");
         String hint = services.isEmpty() ? "Lista kanala još nije dostupna." : "Izaberi kanal i pritisni OK za gledanje.";
         String preferred = channel;

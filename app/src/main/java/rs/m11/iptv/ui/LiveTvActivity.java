@@ -43,7 +43,7 @@ import rs.m11.iptv.platform.AudioTest;
  * direktno IPTV API-ju u istom procesu (O18: TIF timeshift API se ne koristi). Prikaz koristi samo potvrđeno
  * stanje iz statusChanged.
  *
- * <p>Tasteri (odgovori t. 20): ↑/↓ kanal, 0–9 + ENTER broj, P/razmak pauza-nastavak, V Go LIVE, L lista, E vodič, Q izbor kvaliteta,
+ * <p>Tasteri (odgovori t. 20): ↑/↓ kanal, 0–9 + ENTER broj, P/razmak pauza-nastavak, V Go LIVE, L lista, E vodič, Q izbor kvaliteta, N ulaz Java/C++,
  * + / − / M zvuk, I info, T tehnički panel, Back zatvara prikaz.
  */
 @UnstableApi
@@ -100,7 +100,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         mw.api.subscribe(this);
         // t. 21: jačina iz aplikacije ide kroz TvView → TIF sesija → player (sistemska jačina se ne menja).
         mw.api.setVolumeOutput(v -> main.post(() -> tv.setStreamVolume(v)));
-        osd.setText("Učitavam kanale…");
+        osd.setText("Ulaz: " + mw.inputName() + "\nUčitavam kanale…");
         if (mw.api.state() == IptvApi.State.NEW) {
             mw.api.initialize();
         } else if (!mw.api.getServices().isEmpty()) {
@@ -108,14 +108,23 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         }
     }
 
-    /** Obe ikonice (Java i C++) otvaraju ovu aktivnost (singleTask); ikonica drugog ulaza je pokreće iznova. */
+    /** Java i C++ ulaz otvaraju ovu aktivnost (singleTask); zahtev za drugi ulaz je pokreće iznova. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (Middleware.kindOf(this, intent.getComponent()) != mw.kind) {
-            tv.reset(); // stari ulaz oslobađa plejer i dekoder pre nego što novi krene
-            startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        }
+        if (Middleware.kindOf(this, intent.getComponent()) != mw.kind) restartWith(intent);
+    }
+
+    /** Taster N / dugme „Ulaz: Java / C++“: prelazak na drugi TV ulaz sa istim korisničkim interfejsom. */
+    private void switchInput() {
+        Middleware.Kind other = mw.kind == Middleware.Kind.NATIVE ? Middleware.Kind.JAVA : Middleware.Kind.NATIVE;
+        mw.diag.i("APP", "prelazak na ulaz " + (other == Middleware.Kind.NATIVE ? "C++" : "Java"));
+        restartWith(new Intent(Intent.ACTION_MAIN).setComponent(Middleware.liveTvComponent(this, other)));
+    }
+
+    private void restartWith(Intent intent) {
+        tv.reset(); // stari ulaz oslobađa plejer i dekoder pre nego što novi krene
+        startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
 
     @Override
@@ -207,7 +216,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     // ------------------------------------------------------------------ prikaz (View)
 
     private void renderOsd(PlaybackStatus s) {
-        StringBuilder b = new StringBuilder();
+        StringBuilder b = new StringBuilder("Ulaz: ").append(mw.inputName()).append('\n'); // uvek vidljiv aktivni ulaz
         Service svc = find(s.serviceId);
         if (svc != null) b.append(svc.number).append("  ").append(svc.name).append('\n');
         if (s.tuning) {
@@ -233,6 +242,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         StringBuilder b = new StringBuilder();
         b.append(svc.number).append("  ").append(svc.name);
         if (status != null && status.playingQuality != null) b.append("      Kvalitet: ").append(status.playingQuality);
+        b.append("      Ulaz: ").append(mw.inputName());
         b.append('\n');
         if (nn.now != null) {
             b.append("Sada: ").append(hm.format(new Date(nn.now.startUtcMs))).append("–")
@@ -340,6 +350,9 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             case KeyEvent.KEYCODE_Q:
                 openQuality();
                 return true;
+            case KeyEvent.KEYCODE_N:
+                switchInput();
+                return true;
             case KeyEvent.KEYCODE_PLUS:
             case KeyEvent.KEYCODE_NUMPAD_ADD:
             case KeyEvent.KEYCODE_EQUALS:
@@ -431,7 +444,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         browser = new ProgramBrowser(this, mw.api, guide, id -> {
             if (status != null && id.equals(status.serviceId) && !status.tuning) renderInfo(id);
             else tuneService(id);
-        }, this::openQuality);
+        }, this::openQuality, mw.inputName(), this::switchInput);
         browser.setOnDismissListener(dialog -> browser = null);
         browser.show();
     }

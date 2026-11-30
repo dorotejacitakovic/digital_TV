@@ -72,6 +72,17 @@ public final class Middleware {
         return m;
     }
 
+    /** Naziv ulaza za prikaz na ekranu: „Java“ ili „C++“. */
+    public String inputName() {
+        return kind == Kind.NATIVE ? "C++" : "Java";
+    }
+
+    /** Komponenta Live TV ekrana za dati ulaz (C++ ulaz = activity-alias sa m11.middleware = native). */
+    public static ComponentName liveTvComponent(Context context, Kind kind) {
+        return new ComponentName(context.getPackageName(),
+                kind == Kind.NATIVE ? "rs.m11.iptv.ui.LiveTvNativeActivity" : "rs.m11.iptv.ui.LiveTvActivity");
+    }
+
     /** Middleware koji bira ikonica (komponenta) kojom je aktivnost pokrenuta. */
     public static Kind kindOf(Context context, ComponentName component) {
         if (component == null) return Kind.JAVA;

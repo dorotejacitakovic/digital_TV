@@ -24,7 +24,7 @@ Kad specifikacija bude prilagođena, oznake tačaka treba zameniti ID-jevima odg
 
 | ID | Zahtev | Kako se proverava |
 |---|---|---|
-| **FR-N01** | Aplikacija registruje **dva TV ulaza** (Java i C++) i ima dve ikonice u launcheru („M11 TV“ i „M11 TV (C++)“). Oba koriste isti korisnički interfejs i isti katalog kanala sa OTT MW servera. | `dumpsys tv_input` pokazuje 2 ulaza; obe ikonice prikazuju iste kanale |
+| **FR-N01** | Aplikacija registruje **dva TV ulaza** u sistemu (Java i C++). Korisnik bira ulaz u aplikaciji – tasterom **N** ili dugmetom **„Ulaz: Java / C++“** u listi kanala – a oba ulaza koriste isti korisnički interfejs i isti katalog kanala sa OTT MW servera. **Aktivan ulaz je uvek vidljiv na ekranu** (oznaka „Ulaz: Java“ / „Ulaz: C++“ u uglu, u info dijalogu i u naslovu liste kanala). *(Android TV launcher prikazuje jednu ikonicu po aplikaciji, pa se ulaz bira u aplikaciji; C++ ulaz se može pokrenuti i direktno, komponentom `rs.m11.iptv/.ui.LiveTvNativeActivity`.)* | `dumpsys tv_input` pokazuje 2 ulaza; N i dugme menjaju ulaz, oznaka u uglu prati ulaz; oba ulaza prikazuju iste kanale |
 | **FR-N02** | **Paritet ulaza:** za iste korisničke komande i iste uslove (servisi, EPG, prekid toka, nedostupan REST) oba ulaza daju isto potvrđeno stanje, ista obaveštenja i isti ishod operacije. | ista integraciona test klasa prolazi za obe implementacije; ručne provere sa sufiksom `-N` |
 
 ## Nefunkcionalni zahtevi (NFR)
