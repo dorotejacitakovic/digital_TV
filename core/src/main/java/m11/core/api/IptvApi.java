@@ -43,7 +43,7 @@ import java.util.concurrent.Executors;
  * <p>Sve se izvršava u jednoj niti middleware-a (event loop), pa je redosled događaja deterministički.
  * Javne metode su bezbedne za poziv iz bilo koje niti i ne čekaju mrežu (NFR-001).
  */
-public final class IptvApi {
+public final class IptvApi implements Iptv {
     public enum State { NEW, INITIALIZING, READY, OPERATION_PENDING, RELEASING, CLOSED }
 
     public enum Command { INITIALIZE, REFRESH_SERVICES, REFRESH_EPG, TUNE, PAUSE, RESUME, GO_LIVE, SET_QUALITY, VOLUME, RELEASE }

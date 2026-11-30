@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-import m11.core.api.IptvApi;
+import m11.core.api.Iptv;
 import m11.core.model.EpgEvent;
 import m11.core.model.NowNext;
 import m11.core.model.PlaybackStatus;
@@ -26,7 +26,7 @@ import m11.core.model.Service;
 
 /** Pregled kataloga i programa koristi istu TV sesiju dok korisnik pretražuje. */
 final class ProgramBrowser extends Dialog {
-    private final IptvApi api;
+    private final Iptv api;
     private final Consumer<String> watch;
     private final TextView heading, subtitle;
     private final ListView list;
@@ -40,7 +40,7 @@ final class ProgramBrowser extends Dialog {
     private boolean guide;
     private String channel;
 
-    ProgramBrowser(Context context, IptvApi api, boolean guide, Consumer<String> watch, Runnable quality) {
+    ProgramBrowser(Context context, Iptv api, boolean guide, Consumer<String> watch, Runnable quality) {
         super(context, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
         this.api = api;
         this.watch = watch;

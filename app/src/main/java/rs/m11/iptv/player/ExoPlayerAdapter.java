@@ -313,35 +313,51 @@ public final class ExoPlayerAdapter implements PlayerPort {
     @Override
     public void prepare(long t, TimeshiftBuffer buffer, long startOffset, boolean playWhenReady) {
         main.post(() -> {
-            token = t;
-            firstPts = -1;
-            currentPts = -1;
-            basePts = buffer.keyPtsAt(startOffset);
-            if (source != null) source.shutdown();
+            long keyPts = buffer.keyPtsAt(startOffset);
             TimeshiftBuffer.Reader reader = buffer.openReader(startOffset);
-            if (reader == null) {
-                Events e = events;
-                if (e != null) e.onReadExpired(t);
-                return;
-            }
-            final long myToken = t;
-            BufferDataSource ds = new BufferDataSource(buffer, reader, pts -> {
-                if (token != myToken) return;
-                firstPts = pts;
-                diag.i(TAG, "prvi PES PTS " + pts + ", ključni kadar " + basePts
-                        + (basePts >= 0 && pts != basePts ? " (razlika " + (pts - basePts) / 90 + " ms)" : ""));
-            });
-            source = ds;
-            DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
-                    .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT);
-            ProgressiveMediaSource media = new ProgressiveMediaSource.Factory(() -> ds, extractors)
-                    .createMediaSource(MediaItem.fromUri(Uri.parse("m11buffer://session/" + t)));
-            ensureAudioEnabled();
-            exo.setMediaSource(media);
-            exo.setPlayWhenReady(playWhenReady);
-            exo.prepare();
-            diag.i(TAG, "prepare od pozicije " + startOffset + " (token " + t + ")");
+            TsSource src = reader == null ? null
+                    : (dst, off, len, timeoutMs) -> buffer.read(reader, dst, off, len, timeoutMs);
+            start(t, src, keyPts, playWhenReady);
         });
+    }
+
+    /**
+     * Opšti ulaz za pripremu: izvor MPEG-TS-a (npr. bafer nativnog middleware-a kroz JNI) i PTS ključnog kadra od
+     * kog izvor počinje. Token i događaji ({@link Events}) imaju isto značenje kao kod {@link #prepare}.
+     */
+    public void prepareSource(long t, TsSource src, long keyPts, boolean playWhenReady) {
+        main.post(() -> start(t, src, keyPts, playWhenReady));
+    }
+
+    /** Glavna nit. src == null: početna pozicija više nije u baferu (EXPIRED). */
+    private void start(long t, TsSource src, long keyPts, boolean playWhenReady) {
+        token = t;
+        firstPts = -1;
+        currentPts = -1;
+        basePts = keyPts;
+        if (source != null) source.shutdown();
+        if (src == null) {
+            Events e = events;
+            if (e != null) e.onReadExpired(t);
+            return;
+        }
+        final long myToken = t;
+        BufferDataSource ds = new BufferDataSource(src, pts -> {
+            if (token != myToken) return;
+            firstPts = pts;
+            diag.i(TAG, "prvi PES PTS " + pts + ", ključni kadar " + basePts
+                    + (basePts >= 0 && pts != basePts ? " (razlika " + (pts - basePts) / 90 + " ms)" : ""));
+        });
+        source = ds;
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
+                .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT);
+        ProgressiveMediaSource media = new ProgressiveMediaSource.Factory(() -> ds, extractors)
+                .createMediaSource(MediaItem.fromUri(Uri.parse("m11buffer://session/" + t)));
+        ensureAudioEnabled();
+        exo.setMediaSource(media);
+        exo.setPlayWhenReady(playWhenReady);
+        exo.prepare();
+        diag.i(TAG, "prepare od ključnog kadra PTS " + keyPts + " (token " + t + ")");
     }
 
     @Override

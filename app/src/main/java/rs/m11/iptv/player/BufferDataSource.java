@@ -10,7 +10,6 @@ import androidx.media3.datasource.DataSpec;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 
-import m11.core.buffer.TimeshiftBuffer;
 import m11.core.ts.TsPacket;
 
 /**
@@ -25,8 +24,7 @@ final class BufferDataSource extends BaseDataSource {
         void onFirstPts(long pts);
     }
 
-    private final TimeshiftBuffer buffer;
-    private final TimeshiftBuffer.Reader reader;
+    private final TsSource source;
     private final FirstPtsListener firstPts;
     private Uri uri;
     private volatile boolean closed;
@@ -36,10 +34,9 @@ final class BufferDataSource extends BaseDataSource {
     private final byte[] scan = new byte[TsPacket.SIZE * 2];
     private int scanFill;
 
-    BufferDataSource(TimeshiftBuffer buffer, TimeshiftBuffer.Reader reader, FirstPtsListener firstPts) {
+    BufferDataSource(TsSource source, FirstPtsListener firstPts) {
         super(false);
-        this.buffer = buffer;
-        this.reader = reader;
+        this.source = source;
         this.firstPts = firstPts;
     }
 
@@ -58,7 +55,7 @@ final class BufferDataSource extends BaseDataSource {
             if (closed) return C.RESULT_END_OF_INPUT;
             int n;
             try {
-                n = buffer.read(reader, target, offset, length, 200);
+                n = source.read(target, offset, length, 200);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new InterruptedIOException();
@@ -68,8 +65,8 @@ final class BufferDataSource extends BaseDataSource {
                 bytesTransferred(n);
                 return n;
             }
-            if (n == TimeshiftBuffer.READ_EXPIRED) throw new BufferExpiredException();
-            if (n == TimeshiftBuffer.READ_CLOSED) return C.RESULT_END_OF_INPUT;
+            if (n == TsSource.EXPIRED) throw new BufferExpiredException();
+            if (n == TsSource.CLOSED) return C.RESULT_END_OF_INPUT;
             // READ_WAIT: nema još novih podataka, upis se nastavlja – čeka se dalje
         }
     }

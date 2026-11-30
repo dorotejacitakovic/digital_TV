@@ -6,6 +6,7 @@ import android.media.tv.TvContract;
 
 import androidx.media3.common.util.UnstableApi;
 
+import m11.core.api.Iptv;
 import m11.core.api.IptvApi;
 import m11.core.model.M11Config;
 import m11.core.platform.Diag;
@@ -27,7 +28,7 @@ public final class Middleware {
     public final Diag diag = new AndroidDiag();
     public final M11Config config = new M11Config();
     public final ExoPlayerAdapter player;
-    public final IptvApi api;
+    public final Iptv api;
     public final String inputId;
     public final TvProviderSync provider;
 

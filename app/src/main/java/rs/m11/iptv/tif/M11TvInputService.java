@@ -22,12 +22,17 @@ import rs.m11.iptv.Middleware;
  * prvog kadra (FR-047.05, T5), a ne posle uspešnog poziva onTune.
  */
 @UnstableApi
-public final class M11TvInputService extends TvInputService {
+public class M11TvInputService extends TvInputService {
     private int openSessions;
+
+    /** Middleware iza ovog TV ulaza; drugi TV ulaz (nativni) vraća svoj, a sesija ostaje ista. */
+    protected Middleware middleware() {
+        return Middleware.get(this);
+    }
 
     @Override
     public Session onCreateSession(String inputId) {
-        Middleware mw = Middleware.get(this);
+        Middleware mw = middleware();
         mw.diag.i("TIF-01", "nova TIF sesija za " + inputId);
         openSessions++;
         return new M11Session(this, mw);
