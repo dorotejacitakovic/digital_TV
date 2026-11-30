@@ -42,6 +42,10 @@ NativeIptv::NativeIptv(NativeConfig cfg, ApiListener &listener, NativePlayer &pl
         : cfg_(std::move(cfg)), listener_(listener), player_(player), diag_(diag), clock_(clock),
           buffer_(cfg_.bufferCapacityMs, cfg_.bufferMaxBytes, diag), rest_(cfg_.restBaseUrl, cfg_.restTimeoutMs, diag),
           volume_(cfg_.initialVolume), loop_("m11-native-mw", std::move(loopStart), std::move(loopStop)) {
+    // Granica kvaliteta se upisuje u niti prijema; odluka se donosi u niti petlje.
+    buffer_.setListener([this](int64_t routeId, Quality q, int64_t) {
+        loop_.post([this, routeId, q] { onQualityBoundary(routeId, q); });
+    });
     diag_.i(kApi, "nativni middleware spreman; REST " + cfg_.restBaseUrl);
 }
 
@@ -49,6 +53,15 @@ NativeIptv::~NativeIptv() {
     if (state_ != ApiState::Closed) release();
     loop_.shutdown();
     io_.shutdown(); // zatvaranja ruta (TEARDOWN) se izvrše, niti se čekaju
+    closeAllRoutesNow(); // pre uništenja petlje: povratni pozivi ruta više ne stižu (NFR-N04)
+    buffer_.setListener(nullptr);
+}
+
+void NativeIptv::closeAllRoutesNow() {
+    for (std::shared_ptr<MediaRoute> *r : {&candidate_, &retryRoute_, &tuneRoute_, &activeRoute_}) {
+        if (*r) (*r)->close();
+        r->reset();
+    }
 }
 
 // ------------------------------------------------------------------ upiti
@@ -257,7 +270,9 @@ Ack NativeIptv::tuneTo(const Service *target) {
         return Ack::accepted(id);
     }
     Service svc = *target;
+    cancelQualitySwitch(ErrorCode::Cancelled); // promena servisa ima prioritet (FR-046.01)
     cancelTune(ErrorCode::Cancelled);
+    stopRecovery();
     setPending(id, Command::Tune);
     int64_t token = ++tuneToken_;
     tuneTarget_ = svc;
@@ -288,12 +303,15 @@ void NativeIptv::onTunePrepared(int64_t token, std::shared_ptr<MediaRoute> route
     }
     // Nova sesija: stari servis se završava (FR-007.08), bafer se prazni (FR-030.01/02).
     std::shared_ptr<MediaRoute> old = activeRoute_;
+    stopWatchdog();
     deactivatePlayback();
     sessionId_++;
     buffer_.reset(sessionId_, route->routeId, route->quality);
-    route->addSink(&buffer_);
     activeRoute_ = route;
     activeService_ = *tuneTarget_;
+    signalLost_ = false; // nova sesija; stari prekid se ne prenosi
+    clearNotice(Notice::NoSignal);
+    attachRoute(route);
     if (old && old != route) closeRoute(old);
     io_.execute([this, token, route] {
         try {
@@ -302,10 +320,8 @@ void NativeIptv::onTunePrepared(int64_t token, std::shared_ptr<MediaRoute> route
             std::string why = e.what();
             loop_.post([this, token, why] {
                 if (token != tuneToken_ || !tuneTarget_) return;
-                diag_.w(kSession, "PLAY nije uspeo: " + why);
-                showNotice(Notice::ChannelUnavailable);
                 finishTune(false, ErrorCode::NotAvailable);
-                publishStatus();
+                enterRecovering("PLAY nije uspeo: " + why);
             });
         }
     });
@@ -332,15 +348,22 @@ void NativeIptv::onTuneFailed(int64_t token, std::shared_ptr<MediaRoute> route, 
     if (token != tuneToken_ || !tuneTarget_) return;
     diag_.w(kSession, "tune nije uspeo: " + reason);
     tuneRoute_.reset();
-    showNotice(Notice::ChannelUnavailable); // stari servis ostaje aktivan ako postoji
+    showNotice(Notice::ChannelUnavailable); // stari servis ostaje aktivan ako postoji (M03)
     finishTune(false, ErrorCode::NotAvailable);
+    if (signalLost_ && activeRoute_) scheduleRetry();
     publishStatus();
 }
 
 void NativeIptv::onTuneTimeout(int64_t token) {
     if (token != tuneToken_ || !tuneTarget_) return;
     diag_.w(kSession, "istekao rok za promenu servisa");
-    if (tuneRoute_ && tuneRoute_ != activeRoute_) closeRoute(tuneRoute_);
+    if (activeRoute_ && activeRoute_ == tuneRoute_) {
+        // RTSP sesija je krenula, ali slika nije stigla: servis je promenjen, prelazi se u oporavak.
+        finishTune(false, ErrorCode::Timeout);
+        enterRecovering("nema slike u roku");
+        return;
+    }
+    if (tuneRoute_) closeRoute(tuneRoute_);
     showNotice(Notice::ChannelUnavailable);
     finishTune(false, ErrorCode::Timeout);
     publishStatus();
@@ -432,8 +455,8 @@ void NativeIptv::onTunePlaybackReady(int64_t token, bool ok, const std::string &
     if (token != tuneToken_ || !tuneTarget_ || activeRoute_ != tuneRoute_) return;
     if (!ok) {
         if (error == "otkazano" || error == "zamenjeno novom pripremom") return;
-        showNotice(Notice::ChannelUnavailable);
         finishTune(false, ErrorCode::MediaError);
+        enterRecovering("reprodukcija nije uspela: " + error);
         return;
     }
     diag_.i(kSession, "ACTIVE: " + describe(*activeService_) + " (sesija " + std::to_string(sessionId_) + ", ruta "
@@ -521,6 +544,10 @@ Ack NativeIptv::goLive() {
     return loop_.call([&]() -> Ack {
         if (auto busy = rejectWhileBusy()) return *busy;
         if (play_ != Play::Paused && play_ != Play::Delayed) return Ack::rejected(ErrorCode::InvalidState); // FR-027.01
+        if (signalLost_) { // t. 18
+            showNotice(Notice::SignalUnavailable);
+            return Ack::rejected(ErrorCode::NotAvailable);
+        }
         int64_t id = nextRequestId_++;
         setPending(id, Command::GoLive);
         int64_t pos = buffer_.newestPlayable();
@@ -646,15 +673,311 @@ void NativeIptv::onPlaybackError(int64_t token, const std::string &message) {
     });
 }
 
+// ------------------------------------------------------------------ promena kvaliteta (SC-02 M05–M08)
+
+/**
+ * Ručni izbor kvaliteta samo u LIVE režimu bez konfliktne operacije (FR-031.02, FR-033); isti kvalitet ne menja
+ * reprodukciju (FR-031.06). Neuspeh čuva prethodni kvalitet i bafer (FR-037).
+ */
+Ack NativeIptv::setQuality(Quality q) {
+    return loop_.call([&]() -> Ack {
+        if (auto busy = rejectWhileBusy()) return *busy;
+        if (play_ != Play::Live) { // FR-033.01/02
+            showNotice(Notice::QualityOnlyInLive);
+            return Ack::rejected(ErrorCode::InvalidState);
+        }
+        if (signalLost_) {
+            showNotice(Notice::SignalUnavailable);
+            return Ack::rejected(ErrorCode::NotAvailable);
+        }
+        int64_t id = nextRequestId_++;
+        if (q == globalQuality_) {
+            notifyFinished(id, Command::SetQuality, Outcome::Success, std::nullopt);
+            return Ack::accepted(id);
+        }
+        setPending(id, Command::SetQuality);
+        switchQuality(q, id);
+        publishStatus();
+        return Ack::accepted(id);
+    });
+}
+
+/** M05: kandidat drugog kvaliteta istog servisa; postojeći bafer i kvalitet ostaju do potvrde (make-before-break). */
+void NativeIptv::switchQuality(Quality q, int64_t requestId) {
+    auto cand = std::make_shared<MediaRoute>(nextRouteId_++, activeService_->id, q, activeService_->locator(q), clock_,
+                                             diag_, cfg_.rtspTimeoutMs, cfg_.receiveLossTimeoutMs);
+    candidate_ = cand;
+    candidateQuality_ = q;
+    qualityRequestId_ = requestId;
+    commitRequested_ = false;
+    buffer_.beginCandidate(cand->routeId, q);
+    cand->addSink(&buffer_);
+    diag_.i(kSession, std::string("SWITCHING_QUALITY → ") + qualityName(q) + " (kandidat ruta "
+            + std::to_string(cand->routeId) + ")");
+    qualityDeadline_ = loop_.schedule([this, cand] { onQualityTimeout(cand); }, cfg_.qualityTimeoutMs);
+    io_.execute([this, cand] {
+        try {
+            cand->open(RtspClient::Transport::TcpInterleaved);
+            loop_.post([this, cand] { onCandidateOpened(cand); });
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, cand, why] { failQualitySwitch(cand, "RTSP: " + why); });
+        }
+    });
+}
+
+void NativeIptv::onCandidateOpened(std::shared_ptr<MediaRoute> c) {
+    if (c != candidate_) {
+        closeRoute(c);
+        return;
+    }
+    qualityPoll_ = loop_.scheduleRepeating([this, c] {
+        if (c != candidate_) {
+            loop_.cancel(qualityPoll_);
+            qualityPoll_ = 0;
+            return;
+        }
+        if (!commitRequested_ && buffer_.candidateReady()) { // FR-031.04: spreman tok
+            commitRequested_ = buffer_.requestCommit();
+            if (commitRequested_ && (signalLost_ || !activeRoute_ || activeRoute_->receiver().isLost())) {
+                buffer_.commitCandidateNow(); // stara isporuka ne radi (M08)
+            }
+        }
+    }, 50);
+}
+
+/** M06: granica G upisana – nova ruta je aktivna, globalni kvalitet potvrđen, stara ruta se zatvara. */
+void NativeIptv::onQualityBoundary(int64_t routeId, Quality q) {
+    if (!candidate_ || candidate_->routeId != routeId) return;
+    std::shared_ptr<MediaRoute> old = activeRoute_;
+    std::shared_ptr<MediaRoute> c = candidate_;
+    stopWatchdog();
+    activeRoute_ = c;
+    attachRoute(c);
+    globalQuality_ = q; // FR-031.05, FR-035.02
+    candidate_.reset();
+    loop_.cancel(qualityDeadline_);
+    loop_.cancel(qualityPoll_);
+    qualityDeadline_ = qualityPoll_ = 0;
+    if (signalLost_) {
+        signalLost_ = false;
+        stopRecovery();
+        clearNotice(Notice::NoSignal);
+    }
+    if (old && old != c) closeRoute(old);
+    diag_.i(kSession, std::string("kvalitet potvrđen: ") + qualityName(q) + " (ruta " + std::to_string(c->routeId) + ")");
+    finishQuality(true, std::nullopt);
+}
+
+void NativeIptv::onQualityTimeout(std::shared_ptr<MediaRoute> c) {
+    if (c != candidate_) return;
+    if (buffer_.candidateReady() && buffer_.commitCandidateNow()) return; // granica stiže kao događaj
+    failQualitySwitch(c, "istekao rok od " + std::to_string(cfg_.qualityTimeoutMs) + " ms");
+}
+
+/** M07: kandidat se odbacuje; prethodni kvalitet i bafer ostaju (FR-037.01–04). */
+void NativeIptv::failQualitySwitch(std::shared_ptr<MediaRoute> c, const std::string &reason) {
+    if (c != candidate_) {
+        closeRoute(c);
+        return;
+    }
+    diag_.w(kSession, "promena kvaliteta nije uspela: " + reason);
+    buffer_.abortCandidate();
+    closeRoute(c);
+    candidate_.reset();
+    loop_.cancel(qualityDeadline_);
+    loop_.cancel(qualityPoll_);
+    qualityDeadline_ = qualityPoll_ = 0;
+    showNotice(Notice::QualityChangeFailed);
+    finishQuality(false, ErrorCode::MediaError);
+}
+
+void NativeIptv::cancelQualitySwitch(ErrorCode reason) {
+    if (!candidate_) return;
+    buffer_.abortCandidate();
+    closeRoute(candidate_);
+    candidate_.reset();
+    loop_.cancel(qualityDeadline_);
+    loop_.cancel(qualityPoll_);
+    qualityDeadline_ = qualityPoll_ = 0;
+    finishQuality(false, reason);
+}
+
+void NativeIptv::finishQuality(bool ok, std::optional<ErrorCode> err) {
+    int64_t id = qualityRequestId_;
+    qualityRequestId_ = -1;
+    if (id < 0) return;
+    if (pendingId_ == id) {
+        pendingId_ = -1;
+        pendingCmd_.reset();
+        if (state_ == ApiState::OperationPending) state_ = ApiState::Ready;
+    }
+    Outcome o = ok ? Outcome::Success : (err == ErrorCode::Cancelled ? Outcome::Cancelled : Outcome::Failed);
+    notifyFinished(id, Command::SetQuality, o, ok ? std::nullopt : err);
+    publishStatus();
+}
+
+// ------------------------------------------------------------------ prijem, gubitak i oporavak (M09–M11)
+
+/** Nadzor prijema rute: prekid (3 s bez paketa) i obnova; prekid RTSP veze je takođe prekid prijema. */
+void NativeIptv::attachRoute(const std::shared_ptr<MediaRoute> &r) {
+    int64_t id = r->routeId;
+    r->receiver().setListener([this, id](int64_t) { loop_.post([this, id] { onReceiveLost(id); }); },
+                              [this, id](int64_t) { loop_.post([this, id] { onReceiveRestored(id); }); });
+    r->rtsp().setConnectionListener([this, id](const std::string &) { loop_.post([this, id] { onReceiveLost(id); }); });
+    if (!r->hasSink(&buffer_)) r->addSink(&buffer_);
+    std::weak_ptr<MediaRoute> weak = r;
+    watchdog_ = loop_.scheduleRepeating([weak] {
+        if (auto route = weak.lock()) route->receiver().checkTimeout();
+    }, 250);
+}
+
+void NativeIptv::stopWatchdog() {
+    loop_.cancel(watchdog_);
+    watchdog_ = 0;
+}
+
+/** M09: prekid prijema – obaveštenje i automatski reconnect; bafer se ne briše (FR-044.01, FR-045.01). */
+void NativeIptv::onReceiveLost(int64_t routeId) {
+    if (!activeRoute_ || routeId != activeRoute_->routeId) return;
+    if (signalLost_) { // i obnovljena ruta je ostala bez podataka: sledeći pokušaj
+        if (!retryRoute_) scheduleRetry();
+        return;
+    }
+    if (candidate_ && buffer_.candidateReady()) {
+        buffer_.commitCandidateNow(); // M08: prelazak na kandidata koji radi
+        return;
+    }
+    enterRecovering("prekid prijema na ruti " + std::to_string(routeId));
+}
+
+void NativeIptv::enterRecovering(const std::string &reason) {
+    diag_.w(kSession, "RECOVERING: " + reason);
+    signalLost_ = true;
+    recoveringSinceMs_ = clock_.monotonicMs();
+    showNotice(Notice::NoSignal);
+    scheduleRetry();
+    publishStatus();
+}
+
+/** Ista ruta ponovo isporučuje pakete (M10). */
+void NativeIptv::onReceiveRestored(int64_t routeId) {
+    if (!activeRoute_ || routeId != activeRoute_->routeId || !signalLost_) return;
+    recovered();
+}
+
+void NativeIptv::recovered() {
+    signalLost_ = false;
+    stopRecovery();
+    clearNotice(Notice::NoSignal); // FR-044.02
+    diag_.i(kSession, "prijem obnovljen");
+    publishStatus();
+}
+
+/** Politika pokušaja (t. 18): svake 2 s tokom prvih 30 s, zatim svakih 10 s, dok je aplikacija otvorena. */
+void NativeIptv::scheduleRetry() {
+    loop_.cancel(retryTimer_);
+    int64_t since = clock_.monotonicMs() - recoveringSinceMs_;
+    int64_t delay = since < cfg_.retryFastWindowMs ? cfg_.retryFastMs : cfg_.retrySlowMs;
+    retryTimer_ = loop_.schedule([this] { retry(); }, delay);
+}
+
+void NativeIptv::retry() {
+    retryTimer_ = 0;
+    if (!signalLost_ || !activeService_ || retryRoute_ || tuneTarget_) return;
+    Service s = *activeService_;
+    auto r = std::make_shared<MediaRoute>(nextRouteId_++, s.id, globalQuality_, s.locator(globalQuality_), clock_, diag_,
+                                          cfg_.rtspTimeoutMs, cfg_.receiveLossTimeoutMs);
+    retryRoute_ = r;
+    diag_.i(kSession, "ponovno povezivanje: " + describe(s) + " " + qualityName(globalQuality_) + " (ruta "
+            + std::to_string(r->routeId) + ")");
+    io_.execute([this, r] {
+        try {
+            r->prepare(RtspClient::Transport::TcpInterleaved);
+            loop_.post([this, r] { onRetryOpened(r); });
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, r, why] {
+                if (retryRoute_ != r) return;
+                retryRoute_.reset();
+                closeRoute(r);
+                diag_.w(kSession, "pokušaj nije uspeo: " + why);
+                if (signalLost_) scheduleRetry();
+            });
+        }
+    });
+}
+
+void NativeIptv::onRetryOpened(std::shared_ptr<MediaRoute> r) {
+    if (retryRoute_ != r || !signalLost_ || !activeService_ || activeService_->id != r->serviceId) {
+        if (retryRoute_ == r) retryRoute_.reset();
+        closeRoute(r);
+        return;
+    }
+    retryRoute_.reset();
+    std::shared_ptr<MediaRoute> old = activeRoute_;
+    stopWatchdog();
+    buffer_.continueWithRoute(r->routeId, r->quality); // isti servis: bafer se čuva, granica na nastavku
+    activeRoute_ = r;
+    attachRoute(r);
+    if (old) closeRoute(old);
+    io_.execute([this, r] {
+        try {
+            r->start();
+        } catch (const std::exception &) {
+            int64_t id = r->routeId;
+            loop_.post([this, id] { onReceiveLost(id); });
+        }
+    });
+    // Obnova se potvrđuje tek kada nova ruta stvarno isporučuje podatke (FR-045.02).
+    loop_.cancel(retryPoll_);
+    retryPoll_ = loop_.scheduleRepeating([this, r] {
+        if (activeRoute_ != r || !signalLost_) {
+            loop_.cancel(retryPoll_);
+            retryPoll_ = 0;
+            return;
+        }
+        if (r->receiver().stats().tsPackets > 0) {
+            loop_.cancel(retryPoll_);
+            retryPoll_ = 0;
+            recovered();
+            if (play_ == Play::Inactive || play_ == Play::Stalled) { // reprodukcija je stala: ponovo od LIVE
+                loop_.cancel(restartPoll_);
+                restartPoll_ = loop_.scheduleRepeating([this] {
+                    if ((play_ != Play::Inactive && play_ != Play::Stalled) || startLive()) {
+                        loop_.cancel(restartPoll_);
+                        restartPoll_ = 0;
+                    }
+                }, 100);
+            }
+        }
+    }, 100);
+}
+
+void NativeIptv::stopRecovery() {
+    loop_.cancel(retryTimer_);
+    loop_.cancel(retryPoll_);
+    loop_.cancel(restartPoll_);
+    retryTimer_ = retryPoll_ = restartPoll_ = 0;
+    if (retryRoute_) {
+        closeRoute(retryRoute_);
+        retryRoute_.reset();
+    }
+}
+
 // ------------------------------------------------------------------ kraj sesije i gašenje
 
 void NativeIptv::endTvSession() {
     loop_.call([&] {
+        cancelQualitySwitch(ErrorCode::Cancelled);
         cancelTune(ErrorCode::Cancelled);
+        stopRecovery();
+        stopWatchdog();
         deactivatePlayback();
         closeRoute(activeRoute_);
         activeRoute_.reset();
         activeService_.reset();
+        signalLost_ = false;
         buffer_.release();
         clearNotice(Notice::NoSignal);
         diag_.i(kSession, "sesija oslobođena");
@@ -674,7 +997,10 @@ Ack NativeIptv::release() {
             loop_.cancel(catalogRetry_);
             loop_.cancel(epgTimer_);
             tick_ = catalogRetry_ = epgTimer_ = 0;
+            cancelQualitySwitch(ErrorCode::Cancelled);
             cancelTune(ErrorCode::Cancelled);
+            stopRecovery();
+            stopWatchdog();
             deactivatePlayback();
             closeRoute(activeRoute_);
             activeRoute_.reset();
@@ -782,12 +1108,12 @@ void NativeIptv::publishStatus() {
     s.atLive = atLive();
     s.playingQuality = playingQuality();
     s.selectedQuality = int(globalQuality_);
-    s.pendingQuality = -1;
+    s.pendingQuality = candidate_ ? int(candidateQuality_) : -1; // „→ HIGH (u toku)“ (t. 15)
     s.tuning = tuneTarget_.has_value();
     s.volume = volume_;
     s.muted = muted_;
     s.videoAvailable = videoAvailable_;
-    s.signalLost = false;
+    s.signalLost = signalLost_;
     s.bufferedMs = buffer_.window().availableMs();
     listener_.onStatus(s);
 }

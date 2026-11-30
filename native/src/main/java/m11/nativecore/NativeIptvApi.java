@@ -168,7 +168,7 @@ public final class NativeIptvApi implements Iptv {
     @Override public Ack pause() { return ack(bridge.pause()); }
     @Override public Ack resume() { return ack(bridge.resume()); }
     @Override public Ack goLive() { return ack(bridge.goLive()); }
-    @Override public Ack setQuality(Quality q) { return notYet("promena kvaliteta"); }
+    @Override public Ack setQuality(Quality q) { return q == null ? Ack.rejected(ErrorCode.INVALID_STATE) : ack(bridge.setQuality(q.ordinal())); }
 
     // ================================================================== zvuk
     @Override public Ack volumeStep(int direction) { return ack(bridge.volumeStep(direction)); }

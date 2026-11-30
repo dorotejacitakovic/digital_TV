@@ -75,6 +75,10 @@ public final class Middleware {
         nc.initialVolume = config.initialVolume;
         nc.statusTickMs = config.statusTickMs;
         nc.liveThresholdMs = config.liveThresholdMs;
+        nc.qualityTimeoutMs = config.qualityTimeoutMs;
+        nc.retryFastMs = config.retryFastMs;
+        nc.retryFastWindowMs = config.retryFastWindowMs;
+        nc.retrySlowMs = config.retrySlowMs;
         return new NativeIptvApi(nc, player, (token, reader, keyPts, play) ->
                 player.prepareSource(token, reader::read, keyPts, play), diag);
     }

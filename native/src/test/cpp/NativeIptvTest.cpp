@@ -4,6 +4,7 @@
 #include "test.h"
 
 #include "m11/api/NativeIptv.h"
+#include "m11/platform/Http.h"
 #include "m11/ts/TsPacket.h"
 
 #include <atomic>
@@ -398,6 +399,100 @@ TEST(api_volumeStepUnmutesLikeJava) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     CHECK(!f.rec.snapshot().muted);
     CHECK_EQ(f.rec.snapshot().volume, 55);
+}
+
+TEST(api_qualitySwitchIsSeamlessAndConfirmed) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch2") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
+    int64_t session = f.rec.snapshot().sessionId;
+    m11::Ack q = f.api->setQuality(m11::Quality::High);
+    CHECK(q.ok());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK_EQ(f.rec.snapshot().pendingQuality, int(m11::Quality::High)); // „→ HIGH (u toku)“ (t. 15)
+    auto start = std::chrono::steady_clock::now();
+    CHECK(f.rec.await(q.requestId, 7'000) == Outcome::Success);
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    CHECK_MSG(ms <= 5'000, "promena kvaliteta u roku od 5 s: " << ms << " ms");
+    m11::StatusSnapshot s = f.rec.snapshot();
+    CHECK_EQ(s.selectedQuality, int(m11::Quality::High)); // FR-035.02
+    CHECK_EQ(s.pendingQuality, -1);
+    CHECK_EQ(s.sessionId, session); // ista sesija, bafer se ne briše (FR-032)
+    for (int i = 0; i < 40 && f.rec.snapshot().playingQuality != int(m11::Quality::High); i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    CHECK_MSG(f.rec.snapshot().playingQuality == int(m11::Quality::High), "prikazani kvalitet prati granicu (FR-034)");
+    // sadržaj bafera preko granice LOW/MEDIUM → HIGH: video PTS raste tačno za jedan kadar (FR-032.05)
+    auto segs = f.api->buffer().segments();
+    CHECK(segs.size() >= 2 && segs.back()->quality == m11::Quality::High);
+    auto r = f.api->buffer().openReader(f.api->buffer().window().oldestOffset);
+    CHECK(r != nullptr);
+    std::vector<uint8_t> buf(65536);
+    int64_t prev = -1, frames = 0;
+    int n;
+    while ((n = f.api->buffer().read(*r, buf.data(), 0, int(buf.size()), 0)) > 0) {
+        for (int o = 0; o + 188 <= n; o += 188) {
+            int64_t p = m11::ts::videoPesPts(buf.data(), o);
+            if (p < 0) continue;
+            if (prev >= 0) CHECK_MSG(p - prev == 3600, "kadar " << frames << ": " << prev << " → " << p);
+            prev = p;
+            frames++;
+        }
+    }
+    CHECK(frames > 50);
+    CHECK(f.api->setQuality(m11::Quality::High).ok()); // isti kvalitet: odmah uspeh (FR-031.06)
+}
+
+TEST(api_qualityOnlyInLive) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    CHECK(f.commandAndWait(f.api->pause(), "pauza") == Outcome::Success);
+    CHECK(f.api->setQuality(m11::Quality::Low).error == m11::ErrorCode::InvalidState); // FR-033.01
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::lock_guard<std::mutex> g(f.rec.m);
+    CHECK(!f.rec.notices.empty() && f.rec.notices.back() == m11::Notice::QualityOnlyInLive);
+}
+
+TEST(api_outageShowsNoSignalAndRecoversAutomatically) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch3") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'000));
+    int64_t session = f.rec.snapshot().sessionId;
+    try {
+        m11::httpGet("http://" + host() + ":8555/admin/outage?channel=ch3&seconds=4", 2'000);
+    } catch (const std::exception &) {
+        // admin odgovara tekstom; dovoljno je da je zahtev stigao
+    }
+    bool lost = false;
+    for (int i = 0; i < 80 && !lost; i++) { // ~3 s bez paketa (FR-044.01)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        lost = f.rec.snapshot().signalLost;
+    }
+    CHECK_MSG(lost, "prekid prijema prijavljen");
+    {
+        std::lock_guard<std::mutex> g(f.rec.m);
+        bool noSignal = false;
+        for (auto n : f.rec.notices) noSignal |= n == m11::Notice::NoSignal;
+        CHECK(noSignal);
+    }
+    CHECK(f.api->goLive().error != m11::ErrorCode::InvalidService); // odbijanje bez pada tokom prekida
+    bool back = false;
+    for (int i = 0; i < 150 && !back; i++) { // pokušaji na 2 s (t. 18)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        back = !f.rec.snapshot().signalLost;
+    }
+    CHECK_MSG(back, "prijem automatski obnovljen (FR-045)");
+    m11::StatusSnapshot s = f.rec.snapshot();
+    CHECK_EQ(s.sessionId, session); // ista sesija, bafer sačuvan (FR-045.01)
+    CHECK_EQ(s.serviceId, std::string("ch3"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
+    CHECK(f.rec.snapshot().videoAvailable);
 }
 
 TEST(api_unknownServiceIsRejected) {

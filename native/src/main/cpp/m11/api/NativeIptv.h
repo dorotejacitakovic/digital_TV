@@ -4,8 +4,9 @@
 //
 // Obim (koraci 7–9): katalog servisa i EPG (REST), promena servisa sa zappingom (stari servis radi dok nova RTSP
 // sesija ne krene, noviji zahtev zamenjuje stariji, FR-046), lokalna reprodukcija iz Timeshift bafera kroz player
-// (PAL): LIVE, pauza, nastavak, ODLOŽENO, Go LIVE i zaostatak (SC-03), zvuk, kraj TV sesije i gašenje. Kvalitet,
-// oporavak posle prekida i Stream Info dolaze u koracima 10–11.
+// (PAL): LIVE, pauza, nastavak, ODLOŽENO, Go LIVE i zaostatak (SC-03), promena kvaliteta (make-before-break,
+// FR-031–037), prekid prijema i ponovno povezivanje (FR-044/045), zvuk, kraj TV sesije i gašenje.
+// Stream Info (tehnički panel) dolazi u koraku 11.
 #pragma once
 
 #include "Codes.h"
@@ -41,6 +42,12 @@ struct NativeConfig {
     int64_t statusTickMs = 1'000;
     /** Zaostatak ispod praga prikazuje se kao LIVE (t. 13, FR-029.04). */
     int64_t liveThresholdMs = 2'000;
+    /** Rok za promenu kvaliteta (t. 15). */
+    int64_t qualityTimeoutMs = 5'000;
+    /** Ponovni pokušaji posle prekida: svake 2 s tokom prvih 30 s, zatim svakih 10 s (t. 18). */
+    int64_t retryFastMs = 2'000;
+    int64_t retryFastWindowMs = 30'000;
+    int64_t retrySlowMs = 10'000;
     int64_t epgHorizonMs = int64_t(24) * 3'600'000;
     int64_t epgMaxAgeMs = 5 * 60'000;
 };
@@ -124,6 +131,8 @@ public:
     Ack resume();
     /** Najnovija reproduktivna pozicija, ista sesija, bez RTSP komande (FR-027). */
     Ack goLive();
+    /** Ručni izbor kvaliteta samo u LIVE režimu; neuspeh čuva prethodni kvalitet i bafer (FR-031–037). */
+    Ack setQuality(Quality q);
     /** Poslednji TV ulaz je zatvoren: ruta, bafer i reprodukcija se oslobađaju; katalog ostaje. */
     void endTvSession();
     Ack volumeStep(int direction);
@@ -174,6 +183,29 @@ private:
     int64_t lagMs();
     bool atLive();
     int playingQuality();
+
+    // promena kvaliteta (M05–M08)
+    void switchQuality(Quality q, int64_t requestId);
+    void onCandidateOpened(std::shared_ptr<MediaRoute> c);
+    void onQualityBoundary(int64_t routeId, Quality q);
+    void onQualityTimeout(std::shared_ptr<MediaRoute> c);
+    void failQualitySwitch(std::shared_ptr<MediaRoute> c, const std::string &reason);
+    void cancelQualitySwitch(ErrorCode reason);
+    void finishQuality(bool ok, std::optional<ErrorCode> err);
+
+    // prijem, gubitak i oporavak (M09–M11)
+    void attachRoute(const std::shared_ptr<MediaRoute> &r);
+    void stopWatchdog();
+    void onReceiveLost(int64_t routeId);
+    void onReceiveRestored(int64_t routeId);
+    void enterRecovering(const std::string &reason);
+    void recovered();
+    void scheduleRetry();
+    void retry();
+    void onRetryOpened(std::shared_ptr<MediaRoute> r);
+    void stopRecovery();
+    /** Zatvara sve rute odmah (gašenje: pre uništenja petlje, da povratni pozivi ruta ne stignu u nju). */
+    void closeAllRoutesNow();
     void setPending(int64_t id, Command cmd);
     void notifyFinished(int64_t id, Command cmd, Outcome o, std::optional<ErrorCode> err);
     void showNotice(Notice n);
@@ -229,6 +261,19 @@ private:
     int64_t pauseOffset_ = -1;
     int pauseQuality_ = -1;
     int64_t lastPts_ = -1;
+
+    // promena kvaliteta u toku
+    std::shared_ptr<MediaRoute> candidate_;
+    Quality candidateQuality_ = Quality::Medium;
+    int64_t qualityRequestId_ = -1;
+    uint64_t qualityDeadline_ = 0, qualityPoll_ = 0;
+    bool commitRequested_ = false;
+
+    // prijem i oporavak
+    uint64_t watchdog_ = 0, retryTimer_ = 0, retryPoll_ = 0, restartPoll_ = 0;
+    std::shared_ptr<MediaRoute> retryRoute_;
+    bool signalLost_ = false;
+    int64_t recoveringSinceMs_ = 0;
 
     int volume_;
     bool muted_ = false;

@@ -248,7 +248,8 @@ JNI_FN(jstring, version)(JNIEnv *env, jclass) { return env->NewStringUTF(version
 JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, jint restTimeoutMs, jint rtspTimeoutMs,
                           jlong tuneTimeoutMs, jlong receiveLossTimeoutMs, jlong bufferCapacityMs, jlong bufferMaxBytes,
                           jlong catalogRetryMs, jint volumeStep, jint initialVolume, jlong statusTickMs,
-                          jlong liveThresholdMs) {
+                          jlong liveThresholdMs, jlong qualityTimeoutMs, jlong retryFastMs, jlong retryFastWindowMs,
+                          jlong retrySlowMs) {
     auto *b = new Bridge();
     b->self = env->NewGlobalRef(self);
     jclass local = env->GetObjectClass(self);
@@ -286,6 +287,10 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
     cfg.initialVolume = initialVolume;
     cfg.statusTickMs = statusTickMs;
     cfg.liveThresholdMs = liveThresholdMs;
+    cfg.qualityTimeoutMs = qualityTimeoutMs;
+    cfg.retryFastMs = retryFastMs;
+    cfg.retryFastWindowMs = retryFastWindowMs;
+    cfg.retrySlowMs = retrySlowMs;
     b->api = std::make_unique<m11::NativeIptv>(cfg, *b, *b, gDiag, m11::Clock::system(), &Bridge::attachLoopThread,
                                                &Bridge::detachLoopThread);
     return reinterpret_cast<jlong>(b);
@@ -422,6 +427,11 @@ JNI_FN(jlong, nativeResume)(JNIEnv *, jclass, jlong h) {
 
 JNI_FN(jlong, nativeGoLive)(JNIEnv *, jclass, jlong h) {
     return command(h, [](m11::NativeIptv &a) { return a.goLive(); });
+}
+
+JNI_FN(jlong, nativeSetQuality)(JNIEnv *, jclass, jlong h, jint quality) {
+    if (quality < 0 || quality > 2) return -(jlong(m11::ErrorCode::InvalidState) + 1);
+    return command(h, [&](m11::NativeIptv &a) { return a.setQuality(m11::Quality(quality)); });
 }
 
 JNI_FN(jlong, nativeZap)(JNIEnv *, jclass, jlong h, jint direction) {

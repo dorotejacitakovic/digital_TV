@@ -55,6 +55,10 @@ public final class NativeBridge {
         public int initialVolume = 50;
         public long statusTickMs = 1_000;
         public long liveThresholdMs = 2_000;
+        public long qualityTimeoutMs = 5_000;
+        public long retryFastMs = 2_000;
+        public long retryFastWindowMs = 30_000;
+        public long retrySlowMs = 10_000;
     }
 
     private final Callbacks callbacks;
@@ -64,7 +68,8 @@ public final class NativeBridge {
         this.callbacks = callbacks;
         this.handle = nativeCreate(this, c.restBaseUrl, c.restTimeoutMs, c.rtspTimeoutMs, c.tuneTimeoutMs,
                 c.receiveLossTimeoutMs, c.bufferCapacityMs, c.bufferMaxBytes, c.catalogRetryMs, c.volumeStep,
-                c.initialVolume, c.statusTickMs, c.liveThresholdMs);
+                c.initialVolume, c.statusTickMs, c.liveThresholdMs, c.qualityTimeoutMs, c.retryFastMs,
+                c.retryFastWindowMs, c.retrySlowMs);
         if (handle == 0) throw new IllegalStateException("nativni middleware nije napravljen");
     }
 
@@ -96,6 +101,7 @@ public final class NativeBridge {
     public long pause() { return nativePause(handle); }
     public long resume() { return nativeResume(handle); }
     public long goLive() { return nativeGoLive(handle); }
+    public long setQuality(int quality) { return nativeSetQuality(handle, quality); }
     public long volumeStep(int direction) { return nativeVolumeStep(handle, direction); }
     public long setVolume(int level) { return nativeSetVolume(handle, level); }
     public long setMuted(boolean muted) { return nativeSetMuted(handle, muted); }
@@ -171,7 +177,9 @@ public final class NativeBridge {
     private static native long nativeCreate(NativeBridge self, String restUrl, int restTimeoutMs, int rtspTimeoutMs,
                                             long tuneTimeoutMs, long receiveLossTimeoutMs, long bufferCapacityMs,
                                             long bufferMaxBytes, long catalogRetryMs, int volumeStep,
-                                            int initialVolume, long statusTickMs, long liveThresholdMs);
+                                            int initialVolume, long statusTickMs, long liveThresholdMs,
+                                            long qualityTimeoutMs, long retryFastMs, long retryFastWindowMs,
+                                            long retrySlowMs);
     private static native void nativeDestroy(long h);
     private static native int nativeState(long h);
     private static native long nativeInitialize(long h);
@@ -188,6 +196,7 @@ public final class NativeBridge {
     private static native long nativePause(long h);
     private static native long nativeResume(long h);
     private static native long nativeGoLive(long h);
+    private static native long nativeSetQuality(long h, int quality);
     private static native long nativeVolumeStep(long h, int direction);
     private static native long nativeSetVolume(long h, int level);
     private static native long nativeSetMuted(long h, boolean muted);
