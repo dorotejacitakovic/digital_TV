@@ -1,0 +1,234 @@
+package m11.nativecore;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import m11.core.api.Ack;
+import m11.core.api.Iptv;
+import m11.core.api.IptvApi;
+import m11.core.api.IptvListener;
+import m11.core.api.Outcome;
+import m11.core.model.EpgEvent;
+import m11.core.model.ErrorCode;
+import m11.core.model.Notice;
+import m11.core.model.NowNext;
+import m11.core.model.PlaybackMode;
+import m11.core.model.PlaybackStatus;
+import m11.core.model.Quality;
+import m11.core.model.Service;
+import m11.core.model.StreamInfo;
+import m11.core.platform.Diag;
+import m11.core.playback.PlaybackController;
+import m11.core.playback.PlayerPort;
+
+/**
+ * IPTV API (ugovor {@link Iptv}) čija je logika u nativnom middleware-u (C++). Ova klasa samo prevodi pozive i
+ * događaje preko {@link NativeBridge} (jedina JNI granica) i pravi iste modele ({@link PlaybackStatus},
+ * {@link Service}…) koje korisnički interfejs koristi i za Java ulaz.
+ *
+ * <p>Korak 7: katalog, promena servisa i zapping, LIVE reprodukcija, zvuk. Pauza, kvalitet, EPG i tehnički panel
+ * se na C++ ulazu dodaju u narednim koracima; do tada se odbijaju sa NOT_AVAILABLE.
+ */
+public final class NativeIptvApi implements Iptv {
+    /** Priprema playera nad izvorom čitanja nativnog bafera (u aplikaciji: ExoPlayerAdapter.prepareSource). */
+    public interface SourcePlayer {
+        void prepare(long token, Reader reader, long keyPts, boolean playWhenReady);
+    }
+
+    /** Izvor MPEG-TS-a iz nativnog bafera; kodovi kao TimeshiftBuffer.read. */
+    public interface Reader {
+        int read(byte[] dst, int off, int len, long timeoutMs) throws InterruptedException;
+    }
+
+    private static final String TAG = "API-C++";
+    private static final IptvApi.State[] STATES = IptvApi.State.values();
+    private static final IptvApi.Command[] COMMANDS = IptvApi.Command.values();
+    private static final Outcome[] OUTCOMES = Outcome.values();
+    private static final ErrorCode[] ERRORS = ErrorCode.values();
+    private static final Notice[] NOTICES = Notice.values();
+    private static final PlaybackMode[] MODES = PlaybackMode.values();
+    private static final Quality[] QUALITIES = Quality.values();
+
+    private final Diag diag;
+    private final PlayerPort player;
+    private final SourcePlayer sourcePlayer;
+    private final NativeBridge bridge;
+    private final List<IptvListener> listeners = new CopyOnWriteArrayList<>();
+    private volatile PlaybackStatus status;
+    private volatile List<Service> services = Collections.emptyList();
+    private volatile PlaybackController.VolumeOutput volumeOutput;
+
+    public NativeIptvApi(NativeBridge.Config config, PlayerPort player, SourcePlayer sourcePlayer, Diag diag) {
+        this.diag = diag;
+        this.player = player;
+        this.sourcePlayer = sourcePlayer;
+        this.bridge = new NativeBridge(new Callbacks(), config);
+        player.setEvents(new PlayerPort.Events() {
+            @Override
+            public void onFirstFrame(long token) {
+                bridge.onFirstFrame(token);
+            }
+
+            @Override
+            public void onReadExpired(long token) {
+                bridge.onReadExpired(token);
+            }
+
+            @Override
+            public void onPlaybackError(long token, String message) {
+                bridge.onPlaybackError(token, message);
+            }
+        });
+        diag.i(TAG, "nativni middleware: " + NativeBridge.version());
+    }
+
+    private static Ack ack(long r) {
+        return r > 0 ? Ack.accepted(r) : Ack.rejected(ERRORS[(int) (-r - 1)]);
+    }
+
+    private Ack notYet(String what) {
+        diag.i(TAG, what + " na C++ ulazu još nije dostupno");
+        return Ack.rejected(ErrorCode.NOT_AVAILABLE);
+    }
+
+    private Service byId(String id) {
+        if (id == null) return null;
+        for (Service s : services) if (s.id.equals(id)) return s;
+        return null;
+    }
+
+    // ================================================================== slušaoci i upiti
+    @Override public void subscribe(IptvListener l) { listeners.add(l); }
+    @Override public void unsubscribe(IptvListener l) { listeners.remove(l); }
+    @Override public IptvApi.State state() { return STATES[bridge.state()]; }
+    @Override public PlaybackStatus getStatus() { return status; }
+    @Override public List<Service> getServices() { return services; }
+    @Override public StreamInfo getStreamInfo() { return null; }
+    @Override public NowNext getNowNext(String serviceId) { return new NowNext(null, null, false); }
+    @Override public List<EpgEvent> getEpg(String serviceId, long fromUtcMs, long toUtcMs) { return Collections.emptyList(); }
+    @Override public Service adjacentService(String from, int direction) { return byId(bridge.adjacentServiceId(from, direction)); }
+    @Override public Service serviceByNumber(int number) { return byId(bridge.serviceIdByNumber(number)); }
+    @Override public void reportInvalidNumber() { bridge.reportInvalidNumber(); }
+    @Override public boolean isEpgStale() { return false; }
+
+    @Override
+    public void setVolumeOutput(PlaybackController.VolumeOutput out) {
+        volumeOutput = out;
+        bridge.applyVolume();
+    }
+
+    // ================================================================== životni ciklus
+    @Override public Ack initialize() { return ack(bridge.initialize()); }
+    @Override public void endTvSession() { bridge.endTvSession(); }
+
+    @Override
+    public Ack release() {
+        Ack a = state() == IptvApi.State.CLOSED ? Ack.rejected(ErrorCode.INVALID_STATE) : Ack.accepted(-1);
+        bridge.destroy();
+        return a;
+    }
+
+    // ================================================================== servisi i EPG
+    @Override public Ack refreshServices() { return notYet("osvežavanje kataloga"); }
+    @Override public Ack refreshEpg() { return notYet("EPG"); }
+    @Override public Ack ensureEpgFresh() { return Ack.rejected(ErrorCode.INVALID_STATE); }
+
+    // ================================================================== izbor servisa
+    @Override public Ack tuneDefault() { return ack(bridge.tuneDefault()); }
+    @Override public Ack tune(String serviceId) { return ack(bridge.tune(serviceId)); }
+    @Override public Ack tuneNumber(int number) { return ack(bridge.tuneNumber(number)); }
+    @Override public Ack zap(int direction) { return ack(bridge.zap(direction)); }
+
+    // ================================================================== reprodukcija (koraci 9–10)
+    @Override public Ack pause() { return notYet("pauza"); }
+    @Override public Ack resume() { return notYet("nastavak"); }
+    @Override public Ack goLive() { return notYet("Go LIVE"); }
+    @Override public Ack setQuality(Quality q) { return notYet("promena kvaliteta"); }
+
+    // ================================================================== zvuk
+    @Override public Ack volumeStep(int direction) { return ack(bridge.volumeStep(direction)); }
+    @Override public Ack setVolume(int level) { return ack(bridge.setVolume(level)); }
+    @Override public Ack setMuted(boolean muted) { return ack(bridge.setMuted(muted)); }
+    @Override public Ack toggleMute() { return ack(bridge.toggleMute()); }
+
+    // ================================================================== događaji iz C++-a (nit petlje)
+    private final class Callbacks implements NativeBridge.Callbacks {
+        @Override
+        public void onStatus(String serviceId, long sessionId, long routeId, int mode, long lagMs, boolean atLive,
+                             int playingQuality, int selectedQuality, int pendingQuality, boolean tuning, int volume,
+                             boolean muted, boolean videoAvailable, boolean signalLost, long bufferedMs) {
+            PlaybackStatus s = new PlaybackStatus(serviceId, sessionId, routeId, mode < 0 ? null : MODES[mode], lagMs,
+                    atLive, q(playingQuality), q(selectedQuality), q(pendingQuality), tuning, volume, muted,
+                    videoAvailable, signalLost, bufferedMs);
+            status = s;
+            for (IptvListener l : listeners) l.statusChanged(s);
+        }
+
+        private Quality q(int ordinal) {
+            return ordinal < 0 ? null : QUALITIES[ordinal];
+        }
+
+        @Override
+        public void onServices(String[] ids, int[] numbers, String[] names, int[] programNumbers, String[] locators) {
+            List<Service> list = new ArrayList<>(ids.length);
+            for (int i = 0; i < ids.length; i++) {
+                Map<Quality, String> loc = new EnumMap<>(Quality.class);
+                for (int k = 0; k < QUALITIES.length; k++) {
+                    String u = locators[i * 3 + k];
+                    if (u != null) loc.put(QUALITIES[k], u);
+                }
+                list.add(new Service(ids[i], numbers[i], names[i], programNumbers[i], loc));
+            }
+            services = Collections.unmodifiableList(list);
+            for (IptvListener l : listeners) l.servicesChanged(services);
+        }
+
+        @Override
+        public void onOperationFinished(long requestId, int command, int outcome, int error) {
+            for (IptvListener l : listeners) {
+                l.operationFinished(requestId, COMMANDS[command], OUTCOMES[outcome], error < 0 ? null : ERRORS[error]);
+            }
+        }
+
+        @Override
+        public void onNotice(int notice, boolean active) {
+            for (IptvListener l : listeners) l.notice(NOTICES[notice], active);
+        }
+
+        @Override
+        public void onEpgChanged() {
+            for (IptvListener l : listeners) l.epgChanged();
+        }
+
+        @Override
+        public void onVolumeOutput(float volume) {
+            PlaybackController.VolumeOutput out = volumeOutput;
+            if (out != null) out.apply(volume); else player.setVolume(volume);
+        }
+
+        @Override
+        public void playerPrepare(long token, long readerId, long keyPts, boolean play) {
+            sourcePlayer.prepare(token, (dst, off, len, timeoutMs) -> bridge.read(readerId, dst, off, len, timeoutMs),
+                    keyPts, play);
+        }
+
+        @Override
+        public void playerPlay() {
+            player.play();
+        }
+
+        @Override
+        public void playerPause() {
+            player.pause();
+        }
+
+        @Override
+        public void playerStop() {
+            player.stop();
+        }
+    }
+}

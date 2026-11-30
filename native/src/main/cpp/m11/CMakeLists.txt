@@ -3,6 +3,11 @@
 add_library(m11core STATIC
         platform/Clock.cpp
         platform/Diag.cpp
+        platform/EventLoop.cpp
+        platform/Http.cpp
+        json/Json.cpp
+        service/Services.cpp
+        api/NativeIptv.cpp
         buffer/TimeshiftBuffer.cpp
         rtsp/RtspClient.cpp
         rtp/RtpReceiver.cpp

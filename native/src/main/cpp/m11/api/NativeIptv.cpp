@@ -1,0 +1,518 @@
+#include "NativeIptv.h"
+
+#include <algorithm>
+
+namespace m11 {
+
+namespace {
+constexpr const char *kApi = "API";
+constexpr const char *kSession = "SESSION";
+constexpr const char *kPlay = "PLAY";
+
+const char *commandName(Command c) {
+    switch (c) {
+        case Command::Initialize: return "INITIALIZE";
+        case Command::RefreshServices: return "REFRESH_SERVICES";
+        case Command::RefreshEpg: return "REFRESH_EPG";
+        case Command::Tune: return "TUNE";
+        case Command::Pause: return "PAUSE";
+        case Command::Resume: return "RESUME";
+        case Command::GoLive: return "GO_LIVE";
+        case Command::SetQuality: return "SET_QUALITY";
+        case Command::Volume: return "VOLUME";
+        default: return "RELEASE";
+    }
+}
+
+const char *outcomeName(Outcome o) {
+    return o == Outcome::Success ? "SUCCESS" : o == Outcome::Failed ? "FAILED" : "CANCELLED";
+}
+
+const char *errorName(ErrorCode e) {
+    static const char *names[] = {"INVALID_SERVICE", "INVALID_STATE", "BUSY", "NETWORK_ERROR", "TIMEOUT",
+                                  "MEDIA_ERROR", "BUFFER_EXPIRED", "NOT_AVAILABLE", "CANCELLED"};
+    return names[int(e)];
+}
+
+std::string describe(const Service &s) { return std::to_string(s.number) + " " + s.name + " (" + s.id + ")"; }
+} // namespace
+
+NativeIptv::NativeIptv(NativeConfig cfg, ApiListener &listener, NativePlayer &player, Diag &diag, const Clock &clock,
+                       EventLoop::Task loopStart, EventLoop::Task loopStop)
+        : cfg_(std::move(cfg)), listener_(listener), player_(player), diag_(diag), clock_(clock),
+          buffer_(cfg_.bufferCapacityMs, cfg_.bufferMaxBytes, diag), rest_(cfg_.restBaseUrl, cfg_.restTimeoutMs, diag),
+          volume_(cfg_.initialVolume), loop_("m11-native-mw", std::move(loopStart), std::move(loopStop)) {
+    diag_.i(kApi, "nativni middleware spreman; REST " + cfg_.restBaseUrl);
+}
+
+NativeIptv::~NativeIptv() {
+    if (state_ != ApiState::Closed) release();
+    loop_.shutdown();
+    io_.shutdown(); // zatvaranja ruta (TEARDOWN) se izvrše, niti se čekaju
+}
+
+// ------------------------------------------------------------------ upiti
+
+std::string NativeIptv::adjacentServiceId(const std::string &fromServiceId, int direction) {
+    return loop_.call([&]() -> std::string {
+        const Service *from = nullptr;
+        if (!fromServiceId.empty()) from = catalog_.byId(fromServiceId);
+        else if (tuneTarget_) from = &*tuneTarget_;
+        else if (activeService_) from = &*activeService_;
+        const Service *s = catalog_.adjacent(from, direction);
+        return s ? s->id : std::string();
+    });
+}
+
+std::string NativeIptv::serviceIdByNumber(int number) {
+    return loop_.call([&]() -> std::string {
+        const Service *s = catalog_.byNumber(number);
+        return s ? s->id : std::string();
+    });
+}
+
+// ------------------------------------------------------------------ katalog (A01–A03)
+
+Ack NativeIptv::initialize() {
+    return loop_.call([&]() -> Ack {
+        if (state_ != ApiState::New) return Ack::rejected(ErrorCode::InvalidState);
+        int64_t id = nextRequestId_++;
+        state_ = ApiState::Initializing;
+        loadCatalog(id);
+        if (tick_ == 0) tick_ = loop_.scheduleRepeating([this] { publishStatus(); }, cfg_.statusTickMs);
+        return Ack::accepted(id);
+    });
+}
+
+void NativeIptv::loadCatalog(int64_t id) {
+    io_.execute([this, id] {
+        try {
+            std::vector<Service> list = rest_.fetchServices();
+            loop_.post([this, id, list] { onCatalog(id, list, ""); });
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, id, why] { onCatalog(id, {}, why.empty() ? "nepoznata greška" : why); });
+        }
+    });
+}
+
+void NativeIptv::onCatalog(int64_t id, std::vector<Service> list, const std::string &error) {
+    if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return;
+    if (error.empty()) {
+        catalog_.replace(std::move(list));
+        clearNotice(Notice::RestUnavailable);
+        if (state_ == ApiState::Initializing) state_ = ApiState::Ready;
+        loop_.cancel(catalogRetry_);
+        catalogRetry_ = 0;
+        notifyFinished(id, Command::Initialize, Outcome::Success, std::nullopt);
+        listener_.onServices(catalog_.services());
+        listener_.onEpgChanged(); // EPG u C++ dolazi u koraku 8; aplikacija osvežava prikaz
+    } else {
+        diag_.w(kApi, "katalog nije dostupan: " + error);
+        showNotice(Notice::RestUnavailable); // aktivna reprodukcija se nastavlja
+        if (state_ == ApiState::Initializing) state_ = ApiState::New;
+        notifyFinished(id, Command::Initialize, Outcome::Failed, ErrorCode::NetworkError);
+        if (!catalog_.isLoaded()) {
+            loop_.cancel(catalogRetry_);
+            catalogRetry_ = loop_.schedule([this] {
+                if (state_ == ApiState::New) initialize();
+            }, cfg_.catalogRetryMs);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ izbor servisa (zapping)
+
+Ack NativeIptv::tune(const std::string &serviceId) {
+    return loop_.call([&] { return tuneTo(catalog_.byId(serviceId)); });
+}
+
+Ack NativeIptv::tuneDefault() {
+    return loop_.call([&] { return tuneTo(catalog_.first()); });
+}
+
+Ack NativeIptv::tuneNumber(int number) {
+    return loop_.call([&]() -> Ack {
+        const Service *s = catalog_.byNumber(number);
+        if (s == nullptr && accepting()) {
+            showNotice(Notice::InvalidNumber);
+            return Ack::rejected(ErrorCode::InvalidService);
+        }
+        return tuneTo(s);
+    });
+}
+
+Ack NativeIptv::zap(int direction) {
+    return loop_.call([&] {
+        const Service *from = tuneTarget_ ? &*tuneTarget_ : activeService_ ? &*activeService_ : nullptr;
+        return tuneTo(catalog_.adjacent(from, direction));
+    });
+}
+
+void NativeIptv::reportInvalidNumber() {
+    loop_.post([this] { showNotice(Notice::InvalidNumber); });
+}
+
+/**
+ * Promena servisa (FR-036.01): noviji zahtev zamenjuje stariji (prethodni dobija CANCELLED); stari servis radi dok
+ * nova RTSP sesija ne krene (t. 17); neuspeh ga ostavlja aktivnim.
+ */
+Ack NativeIptv::tuneTo(const Service *target) {
+    if (!accepting()) return Ack::rejected(ErrorCode::InvalidState);
+    if (target == nullptr) return Ack::rejected(ErrorCode::InvalidService);
+    int64_t id = nextRequestId_++;
+    bool sameAndStable = activeService_ && activeService_->id == target->id && !tuneTarget_ && !pendingCmd_;
+    if (sameAndStable) { // već aktivan servis – bez novog povezivanja
+        notifyFinished(id, Command::Tune, Outcome::Success, std::nullopt);
+        return Ack::accepted(id);
+    }
+    Service svc = *target;
+    cancelTune(ErrorCode::Cancelled);
+    setPending(id, Command::Tune);
+    int64_t token = ++tuneToken_;
+    tuneTarget_ = svc;
+    tuneRequestId_ = id;
+    auto route = std::make_shared<MediaRoute>(nextRouteId_++, svc.id, globalQuality_, svc.locator(globalQuality_), clock_,
+                                              diag_, cfg_.rtspTimeoutMs, cfg_.receiveLossTimeoutMs);
+    tuneRoute_ = route;
+    diag_.i(kSession, "TUNING → " + describe(svc) + " u " + qualityName(globalQuality_) + " (ruta "
+            + std::to_string(route->routeId) + ")");
+    tuneDeadline_ = loop_.schedule([this, token] { onTuneTimeout(token); }, cfg_.tuneTimeoutMs);
+    io_.execute([this, token, route] {
+        try {
+            route->prepare(RtspClient::Transport::TcpInterleaved); // DESCRIBE + SETUP; stari servis još radi
+            loop_.post([this, token, route] { onTunePrepared(token, route); });
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, token, route, why] { onTuneFailed(token, route, why); });
+        }
+    });
+    publishStatus();
+    return Ack::accepted(id);
+}
+
+void NativeIptv::onTunePrepared(int64_t token, std::shared_ptr<MediaRoute> route) {
+    if (token != tuneToken_ || !tuneTarget_) { // zastareo zahtev – zatvara se bez uticaja
+        closeRoute(route);
+        return;
+    }
+    // Nova sesija: stari servis se završava (FR-007.08), bafer se prazni (FR-030.01/02).
+    std::shared_ptr<MediaRoute> old = activeRoute_;
+    deactivatePlayback();
+    sessionId_++;
+    buffer_.reset(sessionId_, route->routeId, route->quality);
+    route->addSink(&buffer_);
+    activeRoute_ = route;
+    activeService_ = *tuneTarget_;
+    if (old && old != route) closeRoute(old);
+    io_.execute([this, token, route] {
+        try {
+            route->start(); // PLAY tek kad je bafer povezan
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, token, why] {
+                if (token != tuneToken_ || !tuneTarget_) return;
+                diag_.w(kSession, "PLAY nije uspeo: " + why);
+                showNotice(Notice::ChannelUnavailable);
+                finishTune(false, ErrorCode::NotAvailable);
+                publishStatus();
+            });
+        }
+    });
+    diag_.i(kSession, "RTSP sesija za " + describe(*activeService_) + " pokrenuta; čeka se reproduktivna pozicija");
+    tunePoll_ = loop_.scheduleRepeating([this, token] { pollTuneReady(token); }, 100);
+    publishStatus();
+}
+
+void NativeIptv::pollTuneReady(int64_t token) {
+    if (token != tuneToken_ || !tuneTarget_) {
+        loop_.cancel(tunePoll_);
+        tunePoll_ = 0;
+        return;
+    }
+    if (play_ != Play::Inactive) return; // priprema je već pokrenuta
+    if (startLive()) {
+        loop_.cancel(tunePoll_);
+        tunePoll_ = 0;
+    }
+}
+
+void NativeIptv::onTuneFailed(int64_t token, std::shared_ptr<MediaRoute> route, const std::string &reason) {
+    closeRoute(route);
+    if (token != tuneToken_ || !tuneTarget_) return;
+    diag_.w(kSession, "tune nije uspeo: " + reason);
+    tuneRoute_.reset();
+    showNotice(Notice::ChannelUnavailable); // stari servis ostaje aktivan ako postoji
+    finishTune(false, ErrorCode::NotAvailable);
+    publishStatus();
+}
+
+void NativeIptv::onTuneTimeout(int64_t token) {
+    if (token != tuneToken_ || !tuneTarget_) return;
+    diag_.w(kSession, "istekao rok za promenu servisa");
+    if (tuneRoute_ && tuneRoute_ != activeRoute_) closeRoute(tuneRoute_);
+    showNotice(Notice::ChannelUnavailable);
+    finishTune(false, ErrorCode::Timeout);
+    publishStatus();
+}
+
+void NativeIptv::finishTune(bool ok, std::optional<ErrorCode> err) {
+    loop_.cancel(tuneDeadline_);
+    loop_.cancel(tunePoll_);
+    tuneDeadline_ = tunePoll_ = 0;
+    int64_t id = tuneRequestId_;
+    tuneTarget_.reset();
+    tuneRoute_.reset();
+    tuneRequestId_ = -1;
+    if (id < 0) return;
+    if (pendingId_ == id) {
+        pendingId_ = -1;
+        pendingCmd_.reset();
+        if (state_ == ApiState::OperationPending) state_ = ApiState::Ready;
+    }
+    Outcome o = ok ? Outcome::Success : (err == ErrorCode::Cancelled ? Outcome::Cancelled : Outcome::Failed);
+    notifyFinished(id, Command::Tune, o, ok ? std::nullopt : err);
+}
+
+void NativeIptv::cancelTune(ErrorCode err) {
+    if (!tuneTarget_) return;
+    if (tuneRoute_ && tuneRoute_ != activeRoute_) closeRoute(tuneRoute_);
+    finishTune(false, err);
+}
+
+void NativeIptv::closeRoute(std::shared_ptr<MediaRoute> route) {
+    if (route) io_.execute([route] { route->close(); });
+}
+
+// ------------------------------------------------------------------ reprodukcija (deo SC-03)
+
+void NativeIptv::deactivatePlayback() {
+    playToken_++;
+    player_.stop();
+    closeReaders();
+    waitingFirstFrame_ = false;
+    play_ = Play::Inactive;
+    videoAvailable_ = false;
+}
+
+/** Bafer ima reproduktivnu poziciju: priprema čitanja od najnovije pozicije (LIVE). */
+bool NativeIptv::startLive() {
+    int64_t pos = buffer_.newestPlayable();
+    if (pos < 0) return false;
+    deactivatePlayback();
+    std::shared_ptr<TimeshiftBuffer::Reader> reader = buffer_.openReader(pos);
+    if (!reader) return false;
+    int64_t readerId;
+    {
+        std::lock_guard<std::mutex> g(readersMutex_);
+        readerId = nextReaderId_++;
+        readers_[readerId] = reader;
+    }
+    play_ = Play::Starting;
+    waitingFirstFrame_ = true;
+    int64_t token = ++playToken_;
+    player_.prepare(token, readerId, buffer_.keyPtsAt(pos), true);
+    diag_.i(kPlay, "STARTING od pozicije " + std::to_string(pos));
+    return true;
+}
+
+void NativeIptv::closeReaders() {
+    std::map<int64_t, std::shared_ptr<TimeshiftBuffer::Reader>> old;
+    {
+        std::lock_guard<std::mutex> g(readersMutex_);
+        old.swap(readers_);
+    }
+    for (auto &r : old) buffer_.closeReader(r.second);
+}
+
+int NativeIptv::read(int64_t readerId, uint8_t *dst, int len, int64_t timeoutMs) {
+    std::shared_ptr<TimeshiftBuffer::Reader> r;
+    {
+        std::lock_guard<std::mutex> g(readersMutex_);
+        auto it = readers_.find(readerId);
+        if (it == readers_.end()) return TimeshiftBuffer::kReadClosed;
+        r = it->second;
+    }
+    return buffer_.read(*r, dst, 0, len, timeoutMs);
+}
+
+void NativeIptv::onFirstFrame(int64_t token) {
+    loop_.post([this, token] {
+        if (token != playToken_) return; // zastareo događaj (FR-046.04)
+        videoAvailable_ = true;
+        if (play_ == Play::Starting) play_ = Play::Live;
+        diag_.i(kPlay, "prvi kadar → LIVE");
+        if (waitingFirstFrame_) {
+            waitingFirstFrame_ = false;
+            if (tuneTarget_ && activeRoute_ && activeRoute_ == tuneRoute_) {
+                diag_.i(kSession, "ACTIVE: " + describe(*activeService_) + " (sesija " + std::to_string(sessionId_)
+                        + ", ruta " + std::to_string(activeRoute_->routeId) + ")");
+                finishTune(true, std::nullopt);
+            }
+        }
+        publishStatus();
+    });
+}
+
+void NativeIptv::onReadExpired(int64_t token) {
+    loop_.post([this, token] {
+        if (token != playToken_ || play_ == Play::Inactive) return;
+        diag_.w(kPlay, "pozicija čitanja prepisana – nastavak od najnovije pozicije");
+        startLive();
+    });
+}
+
+void NativeIptv::onPlaybackError(int64_t token, const std::string &message) {
+    loop_.post([this, token, message] {
+        if (token != playToken_) return;
+        diag_.e(kPlay, "greška playera: " + message);
+        play_ = Play::Stalled;
+        videoAvailable_ = false;
+        if (waitingFirstFrame_) {
+            waitingFirstFrame_ = false;
+            if (tuneTarget_) {
+                showNotice(Notice::ChannelUnavailable);
+                finishTune(false, ErrorCode::MediaError);
+            }
+        }
+        publishStatus();
+    });
+}
+
+// ------------------------------------------------------------------ kraj sesije i gašenje
+
+void NativeIptv::endTvSession() {
+    loop_.call([&] {
+        cancelTune(ErrorCode::Cancelled);
+        deactivatePlayback();
+        closeRoute(activeRoute_);
+        activeRoute_.reset();
+        activeService_.reset();
+        buffer_.release();
+        clearNotice(Notice::NoSignal);
+        diag_.i(kSession, "sesija oslobođena");
+        publishStatus();
+        return 0;
+    });
+}
+
+Ack NativeIptv::release() {
+    Ack ack = Ack::rejected(ErrorCode::InvalidState);
+    try {
+        ack = loop_.call([&]() -> Ack {
+            if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return Ack::rejected(ErrorCode::InvalidState);
+            int64_t id = nextRequestId_++;
+            state_ = ApiState::Releasing;
+            loop_.cancel(tick_);
+            loop_.cancel(catalogRetry_);
+            tick_ = catalogRetry_ = 0;
+            cancelTune(ErrorCode::Cancelled);
+            deactivatePlayback();
+            closeRoute(activeRoute_);
+            activeRoute_.reset();
+            activeService_.reset();
+            buffer_.release();
+            state_ = ApiState::Closed;
+            diag_.i(kApi, "#" + std::to_string(id) + " RELEASE → SUCCESS");
+            listener_.onOperationFinished(id, Command::Release, Outcome::Success, std::nullopt);
+            return Ack::accepted(id);
+        });
+    } catch (const std::exception &) {
+        state_ = ApiState::Closed;
+    }
+    loop_.shutdown();
+    io_.shutdown();
+    return ack;
+}
+
+// ------------------------------------------------------------------ zvuk (HLR-014–019)
+
+Ack NativeIptv::volumeStep(int direction) {
+    return loop_.call([&] {
+        volume_ = std::clamp(volume_ + (direction > 0 ? cfg_.volumeStep : -cfg_.volumeStep), 0, 100);
+        applyVolume();
+        return volumeDone();
+    });
+}
+
+Ack NativeIptv::setVolume(int level) {
+    return loop_.call([&] {
+        volume_ = std::clamp(level, 0, 100);
+        applyVolume();
+        return volumeDone();
+    });
+}
+
+Ack NativeIptv::setMuted(bool muted) {
+    return loop_.call([&] {
+        muted_ = muted;
+        applyVolume();
+        return volumeDone();
+    });
+}
+
+Ack NativeIptv::toggleMute() {
+    return loop_.call([&] {
+        muted_ = !muted_;
+        applyVolume();
+        return volumeDone();
+    });
+}
+
+void NativeIptv::applyVolume() {
+    loop_.post([this] { listener_.onVolumeOutput(muted_ ? 0.0f : float(volume_) / 100.0f); });
+}
+
+Ack NativeIptv::volumeDone() {
+    if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return Ack::rejected(ErrorCode::InvalidState);
+    int64_t id = nextRequestId_++;
+    notifyFinished(id, Command::Volume, Outcome::Success, std::nullopt);
+    publishStatus();
+    return Ack::accepted(id);
+}
+
+// ------------------------------------------------------------------ zajednička mehanika
+
+void NativeIptv::setPending(int64_t id, Command cmd) {
+    pendingId_ = id;
+    pendingCmd_ = cmd;
+    state_ = ApiState::OperationPending;
+}
+
+/** Završni događaj se uvek šalje posle Ack-a (kroz red petlje), tačno jednom po zahtevu. */
+void NativeIptv::notifyFinished(int64_t id, Command cmd, Outcome o, std::optional<ErrorCode> err) {
+    diag_.i(kApi, "#" + std::to_string(id) + " " + commandName(cmd) + " → " + outcomeName(o)
+            + (err ? std::string(" (") + errorName(*err) + ")" : ""));
+    loop_.post([this, id, cmd, o, err] { listener_.onOperationFinished(id, cmd, o, err); });
+}
+
+void NativeIptv::showNotice(Notice n) {
+    if (noticePersistent(n) && !activeNotices_.insert(n).second) return;
+    listener_.onNotice(n, true);
+}
+
+void NativeIptv::clearNotice(Notice n) {
+    if (activeNotices_.erase(n) > 0) listener_.onNotice(n, false);
+}
+
+void NativeIptv::publishStatus() {
+    StatusSnapshot s;
+    if (activeService_) s.serviceId = activeService_->id;
+    s.sessionId = sessionId_;
+    s.routeId = activeRoute_ ? activeRoute_->routeId : -1;
+    s.mode = play_ == Play::Live ? int(PlaybackMode::Live) : -1;
+    s.lagMs = 0;
+    s.atLive = true;
+    s.playingQuality = videoAvailable_ && activeRoute_ ? int(activeRoute_->quality) : -1;
+    s.selectedQuality = int(globalQuality_);
+    s.pendingQuality = -1;
+    s.tuning = tuneTarget_.has_value();
+    s.volume = volume_;
+    s.muted = muted_;
+    s.videoAvailable = videoAvailable_;
+    s.signalLost = false;
+    s.bufferedMs = buffer_.window().availableMs();
+    listener_.onStatus(s);
+}
+
+} // namespace m11

@@ -30,3 +30,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Modeli i ugovor (Iptv, PlaybackStatus, Service…) su zajednički sa Java middleware-om.
+    implementation project(':core')
+}

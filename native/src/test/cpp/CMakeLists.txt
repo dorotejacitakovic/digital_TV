@@ -17,7 +17,9 @@ add_executable(m11native_tests
         PsiParserTest.cpp
         TimeshiftBufferTest.cpp
         RtpReceiverTest.cpp
-        RouteIntegrationTest.cpp)
+        RouteIntegrationTest.cpp
+        NativeIptvTest.cpp
+        JsonTest.cpp)
 
 target_compile_options(m11native_tests PRIVATE -Wall -Wextra)
 target_link_libraries(m11native_tests PRIVATE m11core)

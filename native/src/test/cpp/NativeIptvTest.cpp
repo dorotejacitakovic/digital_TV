@@ -1,0 +1,275 @@
+// Nativni IPTV API (MW-01) nad simulacionim serverom (REST :8080, RTSP :8554 na hostu): katalog, promena servisa
+// do prvog kadra, brzi zapping (FR-046), više uzastopnih promena kanala bez rasta broja niti, gašenje (NFR-N04).
+// Player je simuliran: čita nativni bafer kao ExoPlayer i javlja prvi kadar kad stignu podaci.
+#include "test.h"
+
+#include "m11/api/NativeIptv.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <thread>
+
+using namespace m11test;
+using m11::Command;
+using m11::NativeIptv;
+using m11::Outcome;
+
+namespace {
+
+std::string host() { return option("server", "10.0.2.2"); }
+
+void requireServer() {
+    static int state = 0;
+    if (state == 0) {
+        try {
+            m11::RtspClient probe("rtsp://" + host() + ":8554/ch1/low", m11::Diag::none(), 1'500);
+            probe.connect();
+            probe.close();
+            state = 1;
+        } catch (const std::exception &) {
+            state = 2;
+        }
+    }
+    if (state == 2) SKIP("simulacioni server nije dostupan na " + host());
+}
+
+int threadCount() {
+    std::ifstream f("/proc/self/status");
+    std::string line;
+    while (std::getline(f, line))
+        if (line.rfind("Threads:", 0) == 0) return std::stoi(line.substr(8));
+    return -1;
+}
+
+/** Beleži događaje API-ja (nit petlje) i omogućava čekanje na ishod zahteva. */
+struct Recorder : m11::ApiListener {
+    std::mutex m;
+    std::condition_variable cv;
+    m11::StatusSnapshot status;
+    std::vector<m11::Service> services;
+    std::map<int64_t, Outcome> finished;
+    std::vector<m11::Notice> notices;
+
+    void onStatus(const m11::StatusSnapshot &s) override {
+        std::lock_guard<std::mutex> g(m);
+        status = s;
+        cv.notify_all();
+    }
+    void onServices(const std::vector<m11::Service> &l) override {
+        std::lock_guard<std::mutex> g(m);
+        services = l;
+        cv.notify_all();
+    }
+    void onOperationFinished(int64_t id, Command, Outcome o, std::optional<m11::ErrorCode>) override {
+        std::lock_guard<std::mutex> g(m);
+        finished[id] = o;
+        cv.notify_all();
+    }
+    void onNotice(m11::Notice n, bool active) override {
+        std::lock_guard<std::mutex> g(m);
+        if (active) notices.push_back(n);
+    }
+    void onEpgChanged() override {}
+    void onVolumeOutput(float) override {}
+
+    std::optional<Outcome> await(int64_t id, int ms) {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait_for(lock, std::chrono::milliseconds(ms), [&] { return finished.count(id) > 0; });
+        auto it = finished.find(id);
+        return it == finished.end() ? std::nullopt : std::optional<Outcome>(it->second);
+    }
+
+    m11::StatusSnapshot snapshot() {
+        std::lock_guard<std::mutex> g(m);
+        return status;
+    }
+};
+
+/** Simulirani player: posle prepare čita nativni bafer (kao ExoPlayer) i javlja prvi kadar kad stignu podaci. */
+class FakePlayer : public m11::NativePlayer {
+public:
+    NativeIptv *api = nullptr;
+    std::atomic<int> prepares{0};
+
+    FakePlayer() : worker_([this] { run(); }) {}
+    ~FakePlayer() override {
+        {
+            std::lock_guard<std::mutex> g(m_);
+            quit_ = true;
+        }
+        cv_.notify_all();
+        worker_.join();
+    }
+
+    void prepare(int64_t token, int64_t readerId, int64_t, bool) override {
+        prepares++;
+        std::lock_guard<std::mutex> g(m_);
+        job_ = {token, readerId};
+        generation_++;
+        cv_.notify_all();
+    }
+    void play() override {}
+    void pause() override {}
+    void stop() override {
+        std::lock_guard<std::mutex> g(m_);
+        generation_++;
+        job_.reset();
+    }
+
+private:
+    void run() {
+        std::vector<uint8_t> buf(65536);
+        while (true) {
+            std::pair<int64_t, int64_t> job;
+            uint64_t gen;
+            {
+                std::unique_lock<std::mutex> lock(m_);
+                cv_.wait(lock, [&] { return quit_ || job_.has_value(); });
+                if (quit_) return;
+                job = *job_;
+                job_.reset();
+                gen = generation_;
+            }
+            for (int i = 0; i < 40; i++) { // najviše ~8 s
+                int n = api->read(job.second, buf.data(), int(buf.size()), 200);
+                if (n > 0) {
+                    std::lock_guard<std::mutex> g(m_);
+                    if (gen == generation_) api->onFirstFrame(job.first);
+                    break;
+                }
+                if (n < 0) break; // čitač zatvoren ili prepisan
+            }
+        }
+    }
+
+    std::mutex m_;
+    std::condition_variable cv_;
+    std::optional<std::pair<int64_t, int64_t>> job_;
+    uint64_t generation_ = 0;
+    bool quit_ = false;
+    std::thread worker_;
+};
+
+struct Fixture {
+    Recorder rec;
+    std::unique_ptr<NativeIptv> api;
+    FakePlayer player; // uništava se prvi (čeka svoju nit), pa tek onda API
+
+    Fixture() {
+        m11::NativeConfig cfg;
+        cfg.restBaseUrl = "http://" + host() + ":8080";
+        api = std::make_unique<NativeIptv>(cfg, rec, player, m11::Diag::none(), m11::Clock::system());
+        player.api = api.get();
+    }
+    ~Fixture() {
+        api->release();
+        player.api = nullptr;
+    }
+
+    void ready() {
+        m11::Ack a = api->initialize();
+        CHECK(a.ok());
+        CHECK_MSG(rec.await(a.requestId, 6'000) == Outcome::Success, "katalog učitan sa REST-a");
+    }
+
+    Outcome tuneAndWait(const std::string &id) {
+        m11::Ack a = api->tune(id);
+        CHECK_MSG(a.ok(), "tune " << id << " prihvaćen");
+        auto o = rec.await(a.requestId, 10'000);
+        CHECK_MSG(o.has_value(), "tune " << id << " završen u roku");
+        return *o;
+    }
+};
+
+} // namespace
+
+TEST(api_initializeLoadsCatalogFromRest) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    std::lock_guard<std::mutex> g(f.rec.m);
+    CHECK(f.rec.services.size() >= 3);
+    CHECK_EQ(f.rec.services[0].number, 1); // sortirano po broju (FR-006.02)
+    CHECK_EQ(f.rec.services[0].id, std::string("ch1"));
+    CHECK_EQ(f.rec.services[0].programNumber, 101);
+    CHECK(f.rec.services[0].locator(m11::Quality::Medium).find("/ch1/medium") != std::string::npos);
+}
+
+TEST(api_tuneReachesLiveWithFirstFrame) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    auto start = std::chrono::steady_clock::now();
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    m11::StatusSnapshot s = f.rec.snapshot();
+    CHECK_EQ(s.serviceId, std::string("ch1"));
+    CHECK_EQ(s.mode, int(m11::PlaybackMode::Live));
+    CHECK(s.videoAvailable);
+    CHECK(!s.tuning);
+    CHECK_EQ(s.playingQuality, int(m11::Quality::Medium)); // podrazumevani kvalitet (t. 19)
+    CHECK_MSG(ms <= 3'000, "NFR-N01: prva slika za ≤ 3 s, izmereno " << ms << " ms");
+}
+
+TEST(api_rapidZappingEndsOnLastRequest) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    m11::Ack a = f.api->zap(+1), b = f.api->zap(+1), c = f.api->zap(+1); // ch2, ch3, ch1 – brzo (FR-046.02/03)
+    CHECK(a.ok() && b.ok() && c.ok());
+    CHECK(f.rec.await(a.requestId, 2'000) == Outcome::Cancelled);
+    CHECK(f.rec.await(b.requestId, 2'000) == Outcome::Cancelled);
+    CHECK(f.rec.await(c.requestId, 10'000) == Outcome::Success);
+    CHECK_EQ(f.rec.snapshot().serviceId, std::string("ch1"));
+}
+
+TEST(api_manyChannelChangesDoNotLeakThreads) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    int before = threadCount();
+    const char *order[] = {"ch2", "ch3", "ch1"};
+    for (int i = 0; i < 15; i++) {
+        std::string id = order[i % 3];
+        CHECK_MSG(f.tuneAndWait(id) == Outcome::Success, "promena kanala " << (i + 1) << " na " << id);
+        CHECK_EQ(f.rec.snapshot().serviceId, id);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'000)); // stare rute se zatvaraju u pozadini
+    int after = threadCount();
+    CHECK_MSG(after <= before + 1, "NFR-N04: broj niti posle 15 promena kanala " << before << " → " << after);
+}
+
+TEST(api_unknownServiceIsRejected) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.api->tune("ch9").error == m11::ErrorCode::InvalidService);
+    CHECK(f.api->tuneNumber(9).error == m11::ErrorCode::InvalidService); // FR-042
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::lock_guard<std::mutex> g(f.rec.m);
+    CHECK(!f.rec.notices.empty() && f.rec.notices.back() == m11::Notice::InvalidNumber);
+}
+
+TEST(api_endTvSessionAndReleaseStopAllThreads) {
+    requireServer();
+    int baseline = threadCount();
+    {
+        Fixture f;
+        f.ready();
+        CHECK(f.tuneAndWait("ch2") == Outcome::Success);
+        f.api->endTvSession();
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        CHECK_EQ(f.rec.snapshot().serviceId, std::string());
+        CHECK(!f.rec.snapshot().videoAvailable);
+        CHECK(f.tuneAndWait("ch3") == Outcome::Success); // posle kraja TV sesije API radi dalje
+    } // release + destruktori: petlja, I/O niti, nit čitanja RTSP-a, player
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK_MSG(threadCount() == baseline, "NFR-N04: sve niti zaustavljene: " << baseline << " → " << threadCount());
+}

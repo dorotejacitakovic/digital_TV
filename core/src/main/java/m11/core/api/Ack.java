@@ -14,11 +14,11 @@ public final class Ack {
         this.reason = reason;
     }
 
-    static Ack accepted(long requestId) {
+    public static Ack accepted(long requestId) {
         return new Ack(true, requestId, null);
     }
 
-    static Ack rejected(ErrorCode reason) {
+    public static Ack rejected(ErrorCode reason) {
         return new Ack(false, -1, reason);
     }
 

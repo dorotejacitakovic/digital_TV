@@ -15,6 +15,8 @@ import m11.core.api.Iptv;
 import m11.core.api.IptvApi;
 import m11.core.model.M11Config;
 import m11.core.platform.Diag;
+import m11.nativecore.NativeBridge;
+import m11.nativecore.NativeIptvApi;
 import rs.m11.iptv.platform.AndroidDiag;
 import rs.m11.iptv.player.ExoPlayerAdapter;
 import rs.m11.iptv.tif.M11TvInputService;
@@ -49,13 +51,31 @@ public final class Middleware {
         Context app = context.getApplicationContext();
         config.restBaseUrl = BuildConfig.REST_BASE_URL;
         player = new ExoPlayerAdapter(app, diag);
-        // NATIVE: privremeno druga instanca Java middleware-a; kad nativni API bude gotov, ovde dolazi on.
-        api = new IptvApi(config, player, diag);
+        // NATIVE: DTV middleware u C++-u (modul :native), isti ugovor Iptv i isti player (PAL).
+        api = kind == Kind.NATIVE ? createNativeApi() : new IptvApi(config, player, diag);
         inputId = TvContract.buildInputId(new ComponentName(app,
                 kind == Kind.NATIVE ? NativeTvInputService.class : M11TvInputService.class));
         provider = new TvProviderSync(app, inputId, diag);
         diag.i("APP", "middleware spreman" + (kind == Kind.NATIVE ? " (C++ ulaz)" : "") + "; REST "
                 + config.restBaseUrl + ", TV ulaz " + inputId);
+    }
+
+    /** Nativni middleware sa istim vrednostima kao M11Config Java middleware-a. */
+    private Iptv createNativeApi() {
+        NativeBridge.Config nc = new NativeBridge.Config();
+        nc.restBaseUrl = config.restBaseUrl;
+        nc.restTimeoutMs = config.restTimeoutMs;
+        nc.rtspTimeoutMs = config.rtspTimeoutMs;
+        nc.tuneTimeoutMs = config.tuneTimeoutMs;
+        nc.receiveLossTimeoutMs = config.receiveLossTimeoutMs;
+        nc.bufferCapacityMs = config.bufferCapacityMs;
+        nc.bufferMaxBytes = config.bufferMaxBytes;
+        nc.catalogRetryMs = config.catalogRetryMs;
+        nc.volumeStep = config.volumeStep;
+        nc.initialVolume = config.initialVolume;
+        nc.statusTickMs = config.statusTickMs;
+        return new NativeIptvApi(nc, player, (token, reader, keyPts, play) ->
+                player.prepareSource(token, reader::read, keyPts, play), diag);
     }
 
     /** Java middleware (prvi TV ulaz). */
