@@ -292,9 +292,16 @@ public final class ExoPlayerAdapter implements PlayerPort {
         videoListeners.remove(l);
     }
 
-    /** Surface koji dostavlja TIF sesija (FR-047.04). */
+    /**
+     * Surface koji dostavlja TIF sesija (FR-047.04). Iz glavne niti se primenjuje odmah: ExoPlayer tada sačeka da
+     * kodek otpusti stari Surface, pa dekoder nikad ne crta u Surface koji je u međuvremenu uništen.
+     */
     public void setSurface(Surface surface) {
-        main.post(() -> exo.setVideoSurface(surface));
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            exo.setVideoSurface(surface);
+        } else {
+            main.post(() -> exo.setVideoSurface(surface));
+        }
     }
 
     /** Jačina iz TIF sesije (onSetStreamVolume, FR-047.06). */

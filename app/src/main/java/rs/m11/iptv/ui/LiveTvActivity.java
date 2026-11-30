@@ -127,6 +127,9 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     }
 
     private void restartWith(Intent intent) {
+        // Plejer starog ulaza prvo otpušta Surface (dok je SurfaceView još živ), pa se tek onda zatvara TV sesija:
+        // inače dekoder može da crta u već uništen Surface (DECODING_FAILED pri prelazu ulaza).
+        mw.player.setSurface(null);
         tv.reset(); // stari ulaz oslobađa plejer i dekoder pre nego što novi krene
         startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
