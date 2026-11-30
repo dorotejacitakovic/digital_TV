@@ -2,9 +2,10 @@
 // operationFinished po prihvaćenom zahtevu; potvrđeno stanje objavljuje kroz onStatus. Sve odluke se donose u
 // jednoj niti (EventLoop); blokirajući RTSP/HTTP pozivi idu u IoExecutor.
 //
-// Obim (koraci 7–8): katalog servisa i EPG (REST), promena servisa sa zappingom (stari servis radi dok nova RTSP
-// sesija ne krene, noviji zahtev zamenjuje stariji, FR-046), LIVE reprodukcija iz Timeshift bafera kroz player
-// (PAL), zvuk, kraj TV sesije i gašenje. Pauza, kvalitet, Stream Info i oporavak dolaze u koracima 9–11.
+// Obim (koraci 7–9): katalog servisa i EPG (REST), promena servisa sa zappingom (stari servis radi dok nova RTSP
+// sesija ne krene, noviji zahtev zamenjuje stariji, FR-046), lokalna reprodukcija iz Timeshift bafera kroz player
+// (PAL): LIVE, pauza, nastavak, ODLOŽENO, Go LIVE i zaostatak (SC-03), zvuk, kraj TV sesije i gašenje. Kvalitet,
+// oporavak posle prekida i Stream Info dolaze u koracima 10–11.
 #pragma once
 
 #include "Codes.h"
@@ -38,6 +39,8 @@ struct NativeConfig {
     int volumeStep = 5;
     int initialVolume = 50;
     int64_t statusTickMs = 1'000;
+    /** Zaostatak ispod praga prikazuje se kao LIVE (t. 13, FR-029.04). */
+    int64_t liveThresholdMs = 2'000;
     int64_t epgHorizonMs = int64_t(24) * 3'600'000;
     int64_t epgMaxAgeMs = 5 * 60'000;
 };
@@ -82,6 +85,8 @@ public:
     virtual void play() = 0;
     virtual void pause() = 0;
     virtual void stop() = 0;
+    /** PTS (90 kHz) kadra koji se trenutno prikazuje, ili -1. */
+    virtual int64_t currentPts() = 0;
 };
 
 class NativeIptv {
@@ -113,6 +118,12 @@ public:
     Ack tuneNumber(int number);
     Ack zap(int direction);
     void reportInvalidNumber();
+    /** Lokalna pauza: prijem i upis u bafer se nastavljaju (FR-024). */
+    Ack pause();
+    /** Nastavak od pozicije pauze, ili od najstarijeg dela ako je prepisana (FR-025/026). */
+    Ack resume();
+    /** Najnovija reproduktivna pozicija, ista sesija, bez RTSP komande (FR-027). */
+    Ack goLive();
     /** Poslednji TV ulaz je zatvoren: ruta, bafer i reprodukcija se oslobađaju; katalog ostaje. */
     void endTvSession();
     Ack volumeStep(int direction);
@@ -137,7 +148,8 @@ public:
     TimeshiftBuffer &buffer() { return buffer_; }
 
 private:
-    enum class Play { Inactive, Starting, Live, Stalled };
+    enum class Play { Inactive, Starting, Live, Paused, Delayed, Stalled };
+    using Done = std::function<void(bool ok, const std::string &error)>;
 
     Ack tuneTo(const Service *target);
     void loadCatalog(int64_t id, bool initializing);
@@ -153,7 +165,15 @@ private:
     void closeRoute(std::shared_ptr<MediaRoute> route);
     void deactivatePlayback();
     bool startLive();
+    void onTunePlaybackReady(int64_t token, bool ok, const std::string &error);
+    bool preparePlayback(int64_t offset, bool play, PlaybackMode modeOnFirstFrame, Done done);
     void closeReaders();
+    std::optional<Ack> rejectWhileBusy();
+    void completeLocal(int64_t id, Command cmd, bool ok, std::optional<ErrorCode> err);
+    void tickPlayback();
+    int64_t lagMs();
+    bool atLive();
+    int playingQuality();
     void setPending(int64_t id, Command cmd);
     void notifyFinished(int64_t id, Command cmd, Outcome o, std::optional<ErrorCode> err);
     void showNotice(Notice n);
@@ -197,10 +217,18 @@ private:
     std::shared_ptr<MediaRoute> tuneRoute_;
     uint64_t tuneDeadline_ = 0, tunePoll_ = 0;
 
+    // reprodukcija (SC-03)
     Play play_ = Play::Inactive;
     int64_t playToken_ = 0;
     bool videoAvailable_ = false;
-    bool waitingFirstFrame_ = false;
+    /** Operacija koja čeka prvi kadar posle pripreme (start sesije, nastavak, Go LIVE). */
+    Done pendingFirstFrame_;
+    std::optional<PlaybackMode> modeAfterFirstFrame_;
+    int64_t pausePts_ = -1;
+    /** Reproduktivna pozicija (ključni kadar) na ili pre pozicije pauze – odatle se nastavlja. */
+    int64_t pauseOffset_ = -1;
+    int pauseQuality_ = -1;
+    int64_t lastPts_ = -1;
 
     int volume_;
     bool muted_ = false;

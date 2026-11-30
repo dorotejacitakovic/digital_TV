@@ -79,7 +79,12 @@ Ack NativeIptv::initialize() {
         int64_t id = nextRequestId_++;
         state_ = ApiState::Initializing;
         loadCatalog(id, true);
-        if (tick_ == 0) tick_ = loop_.scheduleRepeating([this] { publishStatus(); }, cfg_.statusTickMs);
+        if (tick_ == 0) {
+            tick_ = loop_.scheduleRepeating([this] {
+                tickPlayback(); // P07, FR-029.02
+                publishStatus();
+            }, cfg_.statusTickMs);
+        }
         return Ack::accepted(id);
     });
 }
@@ -369,36 +374,194 @@ void NativeIptv::closeRoute(std::shared_ptr<MediaRoute> route) {
     if (route) io_.execute([route] { route->close(); });
 }
 
-// ------------------------------------------------------------------ reprodukcija (deo SC-03)
+// ------------------------------------------------------------------ reprodukcija (SC-03, MW-09)
 
+/** P13: nova sesija ili kraj – odbacuje čitač, operaciju koja čeka prvi kadar i poziciju pauze. */
 void NativeIptv::deactivatePlayback() {
     playToken_++;
     player_.stop();
     closeReaders();
-    waitingFirstFrame_ = false;
+    Done d = std::move(pendingFirstFrame_);
+    pendingFirstFrame_ = nullptr;
     play_ = Play::Inactive;
+    pausePts_ = pauseOffset_ = lastPts_ = -1;
+    pauseQuality_ = -1;
     videoAvailable_ = false;
+    if (d) d(false, "otkazano");
 }
 
-/** Bafer ima reproduktivnu poziciju: priprema čitanja od najnovije pozicije (LIVE). */
-bool NativeIptv::startLive() {
-    int64_t pos = buffer_.newestPlayable();
-    if (pos < 0) return false;
-    deactivatePlayback();
-    std::shared_ptr<TimeshiftBuffer::Reader> reader = buffer_.openReader(pos);
+/** Priprema čitanja bafera od reproduktivne pozicije; done se poziva na prvi kadar (ili grešku). */
+bool NativeIptv::preparePlayback(int64_t offset, bool play, PlaybackMode modeOnFirstFrame, Done done) {
+    std::shared_ptr<TimeshiftBuffer::Reader> reader = buffer_.openReader(offset);
     if (!reader) return false;
+    closeReaders(); // prethodni čitač (player ga posle pripreme više ne koristi)
     int64_t readerId;
     {
         std::lock_guard<std::mutex> g(readersMutex_);
         readerId = nextReaderId_++;
         readers_[readerId] = reader;
     }
-    play_ = Play::Starting;
-    waitingFirstFrame_ = true;
     int64_t token = ++playToken_;
-    player_.prepare(token, readerId, buffer_.keyPtsAt(pos), true);
+    lastPts_ = -1; // prikazana pozicija pripada novoj pripremi (kao currentPts u ExoPlayer adapteru)
+    Done old = std::move(pendingFirstFrame_);
+    pendingFirstFrame_ = std::move(done);
+    modeAfterFirstFrame_ = modeOnFirstFrame;
+    player_.prepare(token, readerId, buffer_.keyPtsAt(offset), play);
+    if (old) old(false, "zamenjeno novom pripremom");
+    return true;
+}
+
+/** P01: bafer ima reproduktivnu poziciju – reprodukcija od najnovije pozicije (LIVE). */
+bool NativeIptv::startLive() {
+    int64_t pos = buffer_.newestPlayable();
+    if (pos < 0) return false;
+    deactivatePlayback();
+    play_ = Play::Starting;
+    int64_t token = tuneToken_;
+    if (!preparePlayback(pos, true, PlaybackMode::Live,
+                         [this, token](bool ok, const std::string &err) { onTunePlaybackReady(token, ok, err); })) {
+        play_ = Play::Inactive;
+        return false;
+    }
     diag_.i(kPlay, "STARTING od pozicije " + std::to_string(pos));
     return true;
+}
+
+/** M02: prvi kadar nove sesije – potvrda promene servisa (ili neuspeh reprodukcije). */
+void NativeIptv::onTunePlaybackReady(int64_t token, bool ok, const std::string &error) {
+    if (token != tuneToken_ || !tuneTarget_ || activeRoute_ != tuneRoute_) return;
+    if (!ok) {
+        if (error == "otkazano" || error == "zamenjeno novom pripremom") return;
+        showNotice(Notice::ChannelUnavailable);
+        finishTune(false, ErrorCode::MediaError);
+        return;
+    }
+    diag_.i(kSession, "ACTIVE: " + describe(*activeService_) + " (sesija " + std::to_string(sessionId_) + ", ruta "
+            + std::to_string(activeRoute_->routeId) + ")");
+    finishTune(true, std::nullopt);
+}
+
+/** Zajednička provera konflikta: tokom promene servisa ili druge operacije – BUSY (P3, FR-033.03/04, FR-046.05/06). */
+std::optional<Ack> NativeIptv::rejectWhileBusy() {
+    if (!accepting()) return Ack::rejected(ErrorCode::InvalidState);
+    if (tuneTarget_ || pendingCmd_ == Command::Tune) {
+        showNotice(Notice::WaitForChannelChange);
+        return Ack::rejected(ErrorCode::Busy);
+    }
+    if (pendingCmd_) return Ack::rejected(ErrorCode::Busy);
+    if (!activeService_) return Ack::rejected(ErrorCode::InvalidState);
+    return std::nullopt;
+}
+
+/** Završetak lokalne operacije (Pause, Resume, Go LIVE): slot se oslobađa samo za aktuelni zahtev. */
+void NativeIptv::completeLocal(int64_t id, Command cmd, bool ok, std::optional<ErrorCode> err) {
+    if (pendingId_ == id) {
+        pendingId_ = -1;
+        pendingCmd_.reset();
+        if (state_ == ApiState::OperationPending) state_ = ApiState::Ready;
+    }
+    notifyFinished(id, cmd, ok ? Outcome::Success : Outcome::Failed, ok ? std::nullopt : err);
+    publishStatus();
+}
+
+/** P03: pamti stvarnu poziciju P i kvalitet; prijem i upis se ne zaustavljaju (FR-024.02–05). */
+Ack NativeIptv::pause() {
+    return loop_.call([&]() -> Ack {
+        if (auto busy = rejectWhileBusy()) return *busy;
+        if (play_ != Play::Live && play_ != Play::Delayed) return Ack::rejected(ErrorCode::InvalidState); // FR-024.01
+        int64_t id = nextRequestId_++;
+        setPending(id, Command::Pause);
+        pausePts_ = player_.currentPts();
+        pauseOffset_ = pausePts_ >= 0 ? buffer_.playableForPtsOrOldest(pausePts_) : -1;
+        std::shared_ptr<const Segment> seg = pausePts_ >= 0 ? buffer_.segmentForPts(pausePts_) : nullptr;
+        pauseQuality_ = seg ? int(seg->quality) : -1;
+        player_.pause();
+        play_ = Play::Paused;
+        diag_.i(kPlay, "PAUSED na PTS " + std::to_string(pausePts_) + " (ključni kadar na poziciji "
+                + std::to_string(pauseOffset_) + ", zaostatak " + std::to_string(lagMs()) + " ms)");
+        loop_.post([this, id] { completeLocal(id, Command::Pause, true, std::nullopt); });
+        return Ack::accepted(id);
+    });
+}
+
+/**
+ * P04/P05: nastavak od pozicije pauze ako je dostupna (FR-025.02), inače od najstarije reproduktivne pozicije
+ * uz obaveštenje (FR-026.01–03). Režim DELAYED ili LIVE prema zaostatku (FR-025.03, t. 13).
+ */
+Ack NativeIptv::resume() {
+    return loop_.call([&]() -> Ack {
+        if (auto busy = rejectWhileBusy()) return *busy;
+        if (play_ != Play::Paused) return Ack::rejected(ErrorCode::InvalidState); // FR-025.01
+        int64_t id = nextRequestId_++;
+        setPending(id, Command::Resume);
+        Done done = [this, id](bool ok, const std::string &) {
+            completeLocal(id, Command::Resume, ok, ErrorCode::BufferExpired);
+        };
+        if (pauseOffset_ >= 0 && buffer_.isAvailable(pauseOffset_)) {
+            int64_t lag = buffer_.lagMsForPts(pausePts_);
+            PlaybackMode m = lag > cfg_.liveThresholdMs ? PlaybackMode::Delayed : PlaybackMode::Live;
+            diag_.i(kPlay, "nastavak od pozicije pauze " + std::to_string(pauseOffset_) + ", zaostatak "
+                    + std::to_string(lag) + " ms → " + (m == PlaybackMode::Live ? "LIVE" : "DELAYED"));
+            if (preparePlayback(pauseOffset_, true, m, done)) return Ack::accepted(id);
+        }
+        int64_t oldest = buffer_.oldestPlayable();
+        if (oldest >= 0) {
+            diag_.w(kPlay, "pozicija pauze prepisana – nastavak od najstarije reproduktivne pozicije "
+                    + std::to_string(oldest));
+            showNotice(Notice::PausePositionExpired);                                   // FR-026.03
+            if (preparePlayback(oldest, true, PlaybackMode::Delayed, done)) return Ack::accepted(id); // FR-026.02
+        }
+        loop_.post([this, id] { completeLocal(id, Command::Resume, false, ErrorCode::BufferExpired); });
+        return Ack::accepted(id);
+    });
+}
+
+/** P06: najnovija reproduktivna pozicija, ista sesija, bez RTSP komande (FR-027.01–04); bafer se čuva. */
+Ack NativeIptv::goLive() {
+    return loop_.call([&]() -> Ack {
+        if (auto busy = rejectWhileBusy()) return *busy;
+        if (play_ != Play::Paused && play_ != Play::Delayed) return Ack::rejected(ErrorCode::InvalidState); // FR-027.01
+        int64_t id = nextRequestId_++;
+        setPending(id, Command::GoLive);
+        int64_t pos = buffer_.newestPlayable();
+        bool started = pos >= 0 && preparePlayback(pos, true, PlaybackMode::Live, [this, id](bool ok, const std::string &) {
+            completeLocal(id, Command::GoLive, ok, ErrorCode::MediaError);
+        });
+        if (!started) loop_.post([this, id] { completeLocal(id, Command::GoLive, false, ErrorCode::MediaError); });
+        return Ack::accepted(id);
+    });
+}
+
+/** Periodično (svake sekunde): pozicija prikaza i prelaz DELAYED → LIVE kad se dostigne prag (P07, FR-029.02). */
+void NativeIptv::tickPlayback() {
+    int64_t pts = player_.currentPts();
+    if (pts >= 0 && play_ != Play::Paused) lastPts_ = pts;
+    if (play_ == Play::Delayed) {
+        int64_t lag = lagMs();
+        if (lag >= 0 && lag <= cfg_.liveThresholdMs) {
+            play_ = Play::Live;
+            diag_.i(kPlay, "DELAYED → LIVE (zaostatak " + std::to_string(lag) + " ms)");
+        }
+    }
+}
+
+/** FR-029.01/03: zaostatak prikazane pozicije za LIVE ivicom (u pauzi – pozicije pauze). */
+int64_t NativeIptv::lagMs() {
+    int64_t pts = play_ == Play::Paused ? pausePts_ : (lastPts_ >= 0 ? lastPts_ : player_.currentPts());
+    if (pts < 0) return 0;
+    int64_t lag = buffer_.lagMsForPts(pts);
+    if (lag < 0) return buffer_.window().availableMs(); // pozicija je prepisana: najveći mogući zaostatak
+    return lag;
+}
+
+bool NativeIptv::atLive() { return play_ != Play::Paused && lagMs() <= cfg_.liveThresholdMs; }
+
+/** FR-034.01–03: kvalitet segmenta na poziciji prikaza; u pauzi – na poziciji pauze. */
+int NativeIptv::playingQuality() {
+    if (play_ == Play::Paused) return pauseQuality_;
+    int64_t pts = lastPts_ >= 0 ? lastPts_ : player_.currentPts();
+    std::shared_ptr<const Segment> s = pts >= 0 ? buffer_.segmentForPts(pts) : nullptr;
+    return s ? int(s->quality) : -1;
 }
 
 void NativeIptv::closeReaders() {
@@ -421,45 +584,64 @@ int NativeIptv::read(int64_t readerId, uint8_t *dst, int len, int64_t timeoutMs)
     return buffer_.read(*r, dst, 0, len, timeoutMs);
 }
 
+/** P02: prvi kadar posle pripreme – režim prema pripremi (LIVE / ODLOŽENO / PAUZA). */
 void NativeIptv::onFirstFrame(int64_t token) {
     loop_.post([this, token] {
         if (token != playToken_) return; // zastareo događaj (FR-046.04)
         videoAvailable_ = true;
-        if (play_ == Play::Starting) play_ = Play::Live;
-        diag_.i(kPlay, "prvi kadar → LIVE");
-        if (waitingFirstFrame_) {
-            waitingFirstFrame_ = false;
-            if (tuneTarget_ && activeRoute_ && activeRoute_ == tuneRoute_) {
-                diag_.i(kSession, "ACTIVE: " + describe(*activeService_) + " (sesija " + std::to_string(sessionId_)
-                        + ", ruta " + std::to_string(activeRoute_->routeId) + ")");
-                finishTune(true, std::nullopt);
-            }
+        if (modeAfterFirstFrame_) {
+            play_ = *modeAfterFirstFrame_ == PlaybackMode::Live      ? Play::Live
+                    : *modeAfterFirstFrame_ == PlaybackMode::Delayed ? Play::Delayed
+                                                                     : Play::Paused;
         }
+        diag_.i(kPlay, std::string("prvi kadar → ") + (play_ == Play::Live ? "LIVE" : play_ == Play::Delayed ? "DELAYED" : "PAUSED"));
+        Done d = std::move(pendingFirstFrame_);
+        pendingFirstFrame_ = nullptr;
+        if (d) d(true, "");
         publishStatus();
     });
 }
 
+/** Tokom odložene reprodukcije sledeći deo je prepisan: skok na najstariji dostupni deo (t. 14). */
 void NativeIptv::onReadExpired(int64_t token) {
     loop_.post([this, token] {
         if (token != playToken_ || play_ == Play::Inactive) return;
-        diag_.w(kPlay, "pozicija čitanja prepisana – nastavak od najnovije pozicije");
-        startLive();
+        if (play_ == Play::Paused && !pendingFirstFrame_) {
+            // Player je u pauzi čitao unapred, a taj deo je prepisan; o nastavku odlučuje resume() (FR-026).
+            diag_.i(kPlay, "u pauzi: deo koji je player učitao unapred je prepisan (bez akcije do nastavka)");
+            return;
+        }
+        int64_t oldest = buffer_.oldestPlayable();
+        if (oldest < 0) {
+            play_ = Play::Stalled;
+            return;
+        }
+        if (pendingFirstFrame_) {
+            // Priprema (npr. nastavak od najstarijeg dela) je prepisana pre prvog kadra: ponavlja se od nove
+            // najstarije pozicije, a operacija koja čeka prvi kadar ostaje ista.
+            diag_.w(kPlay, "pozicija pripreme prepisana pre prvog kadra – ponovo od najstarijeg dela");
+            Done d = std::move(pendingFirstFrame_);
+            pendingFirstFrame_ = nullptr;
+            PlaybackMode m = modeAfterFirstFrame_.value_or(PlaybackMode::Delayed);
+            if (!preparePlayback(oldest, true, m, d) && d) d(false, "nema dostupnog sadržaja");
+            return;
+        }
+        diag_.w(kPlay, "pozicija čitanja prepisana – nastavak od najstarijeg dela");
+        showNotice(Notice::PausePositionExpired);
+        preparePlayback(oldest, true, PlaybackMode::Delayed, nullptr);
     });
 }
 
+/** P11: greška playera – reprodukcija stoji; operacija koja čeka prvi kadar dobija neuspeh. */
 void NativeIptv::onPlaybackError(int64_t token, const std::string &message) {
     loop_.post([this, token, message] {
         if (token != playToken_) return;
         diag_.e(kPlay, "greška playera: " + message);
         play_ = Play::Stalled;
         videoAvailable_ = false;
-        if (waitingFirstFrame_) {
-            waitingFirstFrame_ = false;
-            if (tuneTarget_) {
-                showNotice(Notice::ChannelUnavailable);
-                finishTune(false, ErrorCode::MediaError);
-            }
-        }
+        Done d = std::move(pendingFirstFrame_);
+        pendingFirstFrame_ = nullptr;
+        if (d) d(false, message);
         publishStatus();
     });
 }
@@ -513,9 +695,11 @@ Ack NativeIptv::release() {
 
 // ------------------------------------------------------------------ zvuk (HLR-014–019)
 
+/** FR-014/015: ograničeno na 0–100; promena jačine tokom mute-a uključuje zvuk (t. 21), kao Java ulaz. */
 Ack NativeIptv::volumeStep(int direction) {
     return loop_.call([&] {
         volume_ = std::clamp(volume_ + (direction > 0 ? cfg_.volumeStep : -cfg_.volumeStep), 0, 100);
+        muted_ = false;
         applyVolume();
         return volumeDone();
     });
@@ -524,6 +708,7 @@ Ack NativeIptv::volumeStep(int direction) {
 Ack NativeIptv::setVolume(int level) {
     return loop_.call([&] {
         volume_ = std::clamp(level, 0, 100);
+        muted_ = false;
         applyVolume();
         return volumeDone();
     });
@@ -586,10 +771,16 @@ void NativeIptv::publishStatus() {
     if (activeService_) s.serviceId = activeService_->id;
     s.sessionId = sessionId_;
     s.routeId = activeRoute_ ? activeRoute_->routeId : -1;
-    s.mode = play_ == Play::Live ? int(PlaybackMode::Live) : -1;
-    s.lagMs = 0;
-    s.atLive = true;
-    s.playingQuality = videoAvailable_ && activeRoute_ ? int(activeRoute_->quality) : -1;
+    switch (play_) {
+        case Play::Live: s.mode = int(PlaybackMode::Live); break;
+        case Play::Paused: s.mode = int(PlaybackMode::Paused); break;
+        case Play::Delayed: s.mode = int(PlaybackMode::Delayed); break;
+        case Play::Stalled: s.mode = modeAfterFirstFrame_ ? int(*modeAfterFirstFrame_) : -1; break;
+        default: s.mode = -1;
+    }
+    s.lagMs = lagMs();
+    s.atLive = atLive();
+    s.playingQuality = playingQuality();
     s.selectedQuality = int(globalQuality_);
     s.pendingQuality = -1;
     s.tuning = tuneTarget_.has_value();

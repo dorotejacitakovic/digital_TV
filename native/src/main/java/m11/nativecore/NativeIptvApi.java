@@ -30,8 +30,8 @@ import m11.core.playback.PlayerPort;
  * događaje preko {@link NativeBridge} (jedina JNI granica) i pravi iste modele ({@link PlaybackStatus},
  * {@link Service}…) koje korisnički interfejs koristi i za Java ulaz.
  *
- * <p>Koraci 7–8: katalog i EPG, promena servisa i zapping, LIVE reprodukcija, zvuk. Pauza, kvalitet i tehnički
- * panel se na C++ ulazu dodaju u narednim koracima; do tada se odbijaju sa NOT_AVAILABLE.
+ * <p>Koraci 7–9: katalog i EPG, promena servisa i zapping, reprodukcija (LIVE, pauza, nastavak, ODLOŽENO, Go
+ * LIVE), zvuk. Kvalitet i tehnički panel se na C++ ulazu dodaju u narednim koracima; do tada NOT_AVAILABLE.
  */
 public final class NativeIptvApi implements Iptv {
     /** Priprema playera nad izvorom čitanja nativnog bafera (u aplikaciji: ExoPlayerAdapter.prepareSource). */
@@ -165,9 +165,9 @@ public final class NativeIptvApi implements Iptv {
     @Override public Ack zap(int direction) { return ack(bridge.zap(direction)); }
 
     // ================================================================== reprodukcija (koraci 9–10)
-    @Override public Ack pause() { return notYet("pauza"); }
-    @Override public Ack resume() { return notYet("nastavak"); }
-    @Override public Ack goLive() { return notYet("Go LIVE"); }
+    @Override public Ack pause() { return ack(bridge.pause()); }
+    @Override public Ack resume() { return ack(bridge.resume()); }
+    @Override public Ack goLive() { return ack(bridge.goLive()); }
     @Override public Ack setQuality(Quality q) { return notYet("promena kvaliteta"); }
 
     // ================================================================== zvuk
@@ -250,6 +250,11 @@ public final class NativeIptvApi implements Iptv {
         @Override
         public void playerStop() {
             player.stop();
+        }
+
+        @Override
+        public long playerCurrentPts() {
+            return player.currentPts();
         }
     }
 }

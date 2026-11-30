@@ -86,7 +86,7 @@ public:
     jobject self = nullptr; // globalna referenca na NativeBridge
     jclass cls = nullptr;   // globalna referenca na klasu
     jmethodID mStatus{}, mServices{}, mFinished{}, mNotice{}, mEpg{}, mVolume{};
-    jmethodID mPrepare{}, mPlay{}, mPause{}, mStop{};
+    jmethodID mPrepare{}, mPlay{}, mPause{}, mStop{}, mCurrentPts{};
     std::unique_ptr<m11::NativeIptv> api;
     std::atomic<int> inflight{0};
     std::atomic<bool> closing{false};
@@ -196,6 +196,17 @@ public:
     void pause() override { callVoid(mPause, "playerPause"); }
     void stop() override { callVoid(mStop, "playerStop"); }
 
+    int64_t currentPts() override {
+        JNIEnv *env = tlsEnv;
+        if (env == nullptr) return -1;
+        jlong pts = env->CallLongMethod(self, mCurrentPts);
+        if (env->ExceptionCheck()) {
+            checkException(env, "playerCurrentPts");
+            return -1;
+        }
+        return pts;
+    }
+
 private:
     void callVoid(jmethodID m, const char *where) {
         JNIEnv *env = tlsEnv;
@@ -236,7 +247,8 @@ JNI_FN(jstring, version)(JNIEnv *env, jclass) { return env->NewStringUTF(version
 
 JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, jint restTimeoutMs, jint rtspTimeoutMs,
                           jlong tuneTimeoutMs, jlong receiveLossTimeoutMs, jlong bufferCapacityMs, jlong bufferMaxBytes,
-                          jlong catalogRetryMs, jint volumeStep, jint initialVolume, jlong statusTickMs) {
+                          jlong catalogRetryMs, jint volumeStep, jint initialVolume, jlong statusTickMs,
+                          jlong liveThresholdMs) {
     auto *b = new Bridge();
     b->self = env->NewGlobalRef(self);
     jclass local = env->GetObjectClass(self);
@@ -252,8 +264,9 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
     b->mPlay = env->GetMethodID(b->cls, "playerPlay", "()V");
     b->mPause = env->GetMethodID(b->cls, "playerPause", "()V");
     b->mStop = env->GetMethodID(b->cls, "playerStop", "()V");
+    b->mCurrentPts = env->GetMethodID(b->cls, "playerCurrentPts", "()J");
     if (env->ExceptionCheck() || !b->mStatus || !b->mServices || !b->mFinished || !b->mNotice || !b->mEpg
-        || !b->mVolume || !b->mPrepare || !b->mPlay || !b->mPause || !b->mStop) {
+        || !b->mVolume || !b->mPrepare || !b->mPlay || !b->mPause || !b->mStop || !b->mCurrentPts) {
         gDiag.e("JNI", "NativeBridge: povratna metoda nije pronađena");
         env->DeleteGlobalRef(b->self);
         env->DeleteGlobalRef(b->cls);
@@ -272,6 +285,7 @@ JNI_FN(jlong, nativeCreate)(JNIEnv *env, jclass, jobject self, jstring restUrl, 
     cfg.volumeStep = volumeStep;
     cfg.initialVolume = initialVolume;
     cfg.statusTickMs = statusTickMs;
+    cfg.liveThresholdMs = liveThresholdMs;
     b->api = std::make_unique<m11::NativeIptv>(cfg, *b, *b, gDiag, m11::Clock::system(), &Bridge::attachLoopThread,
                                                &Bridge::detachLoopThread);
     return reinterpret_cast<jlong>(b);
@@ -396,6 +410,18 @@ JNI_FN(jlong, nativeTuneDefault)(JNIEnv *, jclass, jlong h) {
 
 JNI_FN(jlong, nativeTuneNumber)(JNIEnv *, jclass, jlong h, jint number) {
     return command(h, [&](m11::NativeIptv &a) { return a.tuneNumber(number); });
+}
+
+JNI_FN(jlong, nativePause)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.pause(); });
+}
+
+JNI_FN(jlong, nativeResume)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.resume(); });
+}
+
+JNI_FN(jlong, nativeGoLive)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.goLive(); });
 }
 
 JNI_FN(jlong, nativeZap)(JNIEnv *, jclass, jlong h, jint direction) {

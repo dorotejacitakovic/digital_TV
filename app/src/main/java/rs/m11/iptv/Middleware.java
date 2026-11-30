@@ -74,6 +74,7 @@ public final class Middleware {
         nc.volumeStep = config.volumeStep;
         nc.initialVolume = config.initialVolume;
         nc.statusTickMs = config.statusTickMs;
+        nc.liveThresholdMs = config.liveThresholdMs;
         return new NativeIptvApi(nc, player, (token, reader, keyPts, play) ->
                 player.prepareSource(token, reader::read, keyPts, play), diag);
     }

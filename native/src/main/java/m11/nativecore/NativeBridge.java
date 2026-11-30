@@ -36,6 +36,9 @@ public final class NativeBridge {
         void playerPause();
 
         void playerStop();
+
+        /** PTS (90 kHz) kadra koji se trenutno prikazuje, ili -1. */
+        long playerCurrentPts();
     }
 
     /** Podešavanja (iste vrednosti kao M11Config Java middleware-a). */
@@ -51,6 +54,7 @@ public final class NativeBridge {
         public int volumeStep = 5;
         public int initialVolume = 50;
         public long statusTickMs = 1_000;
+        public long liveThresholdMs = 2_000;
     }
 
     private final Callbacks callbacks;
@@ -60,7 +64,7 @@ public final class NativeBridge {
         this.callbacks = callbacks;
         this.handle = nativeCreate(this, c.restBaseUrl, c.restTimeoutMs, c.rtspTimeoutMs, c.tuneTimeoutMs,
                 c.receiveLossTimeoutMs, c.bufferCapacityMs, c.bufferMaxBytes, c.catalogRetryMs, c.volumeStep,
-                c.initialVolume, c.statusTickMs);
+                c.initialVolume, c.statusTickMs, c.liveThresholdMs);
         if (handle == 0) throw new IllegalStateException("nativni middleware nije napravljen");
     }
 
@@ -89,6 +93,9 @@ public final class NativeBridge {
     public long tuneDefault() { return nativeTuneDefault(handle); }
     public long tuneNumber(int number) { return nativeTuneNumber(handle, number); }
     public long zap(int direction) { return nativeZap(handle, direction); }
+    public long pause() { return nativePause(handle); }
+    public long resume() { return nativeResume(handle); }
+    public long goLive() { return nativeGoLive(handle); }
     public long volumeStep(int direction) { return nativeVolumeStep(handle, direction); }
     public long setVolume(int level) { return nativeSetVolume(handle, level); }
     public long setMuted(boolean muted) { return nativeSetMuted(handle, muted); }
@@ -157,11 +164,14 @@ public final class NativeBridge {
     @SuppressWarnings("unused")
     private void playerStop() { callbacks.playerStop(); }
 
+    @SuppressWarnings("unused")
+    private long playerCurrentPts() { return callbacks.playerCurrentPts(); }
+
     // ------------------------------------------------------------------ native metode
     private static native long nativeCreate(NativeBridge self, String restUrl, int restTimeoutMs, int rtspTimeoutMs,
                                             long tuneTimeoutMs, long receiveLossTimeoutMs, long bufferCapacityMs,
                                             long bufferMaxBytes, long catalogRetryMs, int volumeStep,
-                                            int initialVolume, long statusTickMs);
+                                            int initialVolume, long statusTickMs, long liveThresholdMs);
     private static native void nativeDestroy(long h);
     private static native int nativeState(long h);
     private static native long nativeInitialize(long h);
@@ -175,6 +185,9 @@ public final class NativeBridge {
     private static native long nativeTuneDefault(long h);
     private static native long nativeTuneNumber(long h, int number);
     private static native long nativeZap(long h, int direction);
+    private static native long nativePause(long h);
+    private static native long nativeResume(long h);
+    private static native long nativeGoLive(long h);
     private static native long nativeVolumeStep(long h, int direction);
     private static native long nativeSetVolume(long h, int level);
     private static native long nativeSetMuted(long h, boolean muted);

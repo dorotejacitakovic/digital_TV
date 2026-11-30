@@ -4,6 +4,7 @@
 #include "test.h"
 
 #include "m11/api/NativeIptv.h"
+#include "m11/ts/TsPacket.h"
 
 #include <atomic>
 #include <chrono>
@@ -89,7 +90,10 @@ struct Recorder : m11::ApiListener {
     }
 };
 
-/** Simulirani player: posle prepare čita nativni bafer (kao ExoPlayer) i javlja prvi kadar kad stignu podaci. */
+/**
+ * Simulirani player: posle prepare čita nativni bafer kao ExoPlayer, brzinom reprodukcije (PTS prati realno vreme),
+ * javlja prvi kadar kad stignu podaci, poštuje pauzu i vraća PTS poslednjeg pročitanog video kadra kao prikazani.
+ */
 class FakePlayer : public m11::NativePlayer {
 public:
     NativeIptv *api = nullptr;
@@ -105,24 +109,33 @@ public:
         worker_.join();
     }
 
-    void prepare(int64_t token, int64_t readerId, int64_t, bool) override {
+    void prepare(int64_t token, int64_t readerId, int64_t, bool play) override {
         prepares++;
         std::lock_guard<std::mutex> g(m_);
         job_ = {token, readerId};
         generation_++;
+        paused_ = !play;
+        pts_ = -1; // kao ExoPlayerAdapter.prepare: prikazana pozicija nove pripreme još nije poznata
         cv_.notify_all();
     }
-    void play() override {}
-    void pause() override {}
+    void play() override { paused_ = false; }
+    void pause() override { paused_ = true; }
     void stop() override {
         std::lock_guard<std::mutex> g(m_);
         generation_++;
         job_.reset();
+        pts_ = -1;
     }
+    int64_t currentPts() override { return pts_; }
 
 private:
+    bool current(uint64_t gen) {
+        std::lock_guard<std::mutex> g(m_);
+        return !quit_ && gen == generation_;
+    }
+
     void run() {
-        std::vector<uint8_t> buf(65536);
+        std::vector<uint8_t> buf(188 * 64);
         while (true) {
             std::pair<int64_t, int64_t> job;
             uint64_t gen;
@@ -134,14 +147,40 @@ private:
                 job_.reset();
                 gen = generation_;
             }
-            for (int i = 0; i < 40; i++) { // najviše ~8 s
+            bool first = true;
+            int64_t startPts = -1;
+            auto startWall = std::chrono::steady_clock::now();
+            while (current(gen)) {
+                if (paused_) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    startPts = -1; // posle pauze tempo kreće iznova
+                    continue;
+                }
+                int64_t ahead = startPts < 0 ? 0 : (pts_ - startPts) / 90
+                        - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startWall).count();
+                if (ahead > 300) { // ne čita brže od reprodukcije
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    continue;
+                }
                 int n = api->read(job.second, buf.data(), int(buf.size()), 200);
-                if (n > 0) {
-                    std::lock_guard<std::mutex> g(m_);
-                    if (gen == generation_) api->onFirstFrame(job.first);
+                if (n == m11::TimeshiftBuffer::kReadExpired) {
+                    if (current(gen)) api->onReadExpired(job.first);
                     break;
                 }
-                if (n < 0) break; // čitač zatvoren ili prepisan
+                if (n < 0) break; // čitač zatvoren
+                for (int o = 0; o + 188 <= n; o += 188) {
+                    int64_t p = m11::ts::videoPesPts(buf.data(), o);
+                    if (p < 0) continue;
+                    pts_ = p;
+                    if (startPts < 0) {
+                        startPts = p;
+                        startWall = std::chrono::steady_clock::now();
+                    }
+                }
+                if (n > 0 && first && pts_ >= 0) {
+                    first = false;
+                    if (current(gen)) api->onFirstFrame(job.first);
+                }
             }
         }
     }
@@ -151,6 +190,8 @@ private:
     std::optional<std::pair<int64_t, int64_t>> job_;
     uint64_t generation_ = 0;
     bool quit_ = false;
+    std::atomic<bool> paused_{false};
+    std::atomic<int64_t> pts_{-1};
     std::thread worker_;
 };
 
@@ -159,9 +200,10 @@ struct Fixture {
     std::unique_ptr<NativeIptv> api;
     FakePlayer player; // uništava se prvi (čeka svoju nit), pa tek onda API
 
-    Fixture() {
+    explicit Fixture(int64_t bufferCapacityMs = 60'000) {
         m11::NativeConfig cfg;
         cfg.restBaseUrl = "http://" + host() + ":8080";
+        cfg.bufferCapacityMs = bufferCapacityMs;
         m11::Diag &diag = option("verbose", "0") == "1" ? m11::Diag::stdoutDiag() : m11::Diag::none();
         api = std::make_unique<NativeIptv>(cfg, rec, player, diag, m11::Clock::system());
         player.api = api.get();
@@ -175,6 +217,13 @@ struct Fixture {
         m11::Ack a = api->initialize();
         CHECK(a.ok());
         CHECK_MSG(rec.await(a.requestId, 6'000) == Outcome::Success, "katalog učitan sa REST-a");
+    }
+
+    Outcome commandAndWait(m11::Ack a, const char *what) {
+        CHECK_MSG(a.ok(), what << " prihvaćen (greška " << int(a.error) << ")");
+        auto o = rec.await(a.requestId, 6'000);
+        CHECK_MSG(o.has_value(), what << " završen u roku");
+        return *o;
     }
 
     Outcome tuneAndWait(const std::string &id) {
@@ -277,6 +326,78 @@ TEST(api_epgLoadedAfterCatalogAndRefreshRules) {
     m11::Ack s = f.api->refreshServices();
     CHECK(s.ok());
     CHECK(f.rec.await(s.requestId, 6'000) == Outcome::Success);
+}
+
+TEST(api_pauseResumeDelayedAndGoLive) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2'000));
+    CHECK(f.commandAndWait(f.api->pause(), "pauza") == Outcome::Success);
+    CHECK_EQ(f.rec.snapshot().mode, int(m11::PlaybackMode::Paused));
+    std::this_thread::sleep_for(std::chrono::milliseconds(3'500)); // upis teče i u pauzi (FR-024.02)
+    m11::StatusSnapshot p = f.rec.snapshot();
+    // status se objavljuje jednom u sekundi, pa snimak može kasniti do ~1 s za stvarnim zaostatkom
+    CHECK_MSG(p.lagMs >= 2'500, "zaostatak u pauzi raste (FR-029.03): " << p.lagMs << " ms");
+    CHECK(!p.atLive);
+    CHECK(f.commandAndWait(f.api->resume(), "nastavak") == Outcome::Success);
+    m11::StatusSnapshot d = f.rec.snapshot();
+    CHECK_EQ(d.mode, int(m11::PlaybackMode::Delayed)); // FR-025.03
+    CHECK_MSG(d.lagMs >= 2'500 && d.lagMs <= 6'000, "nastavak od mesta pauze: zaostatak " << d.lagMs << " ms");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
+    CHECK_EQ(f.rec.snapshot().mode, int(m11::PlaybackMode::Delayed)); // zaostatak ostaje (bez sustizanja)
+    CHECK(f.commandAndWait(f.api->goLive(), "Go LIVE") == Outcome::Success);
+    m11::StatusSnapshot l = f.rec.snapshot();
+    CHECK_EQ(l.mode, int(m11::PlaybackMode::Live)); // FR-027
+    CHECK_MSG(l.lagMs <= 2'000 && l.atLive, "posle Go LIVE zaostatak " << l.lagMs << " ms");
+    CHECK_EQ(l.serviceId, std::string("ch1")); // ista sesija (FR-027.03)
+}
+
+TEST(api_resumeAfterOverwrittenPauseStartsFromOldest) {
+    requireServer();
+    Fixture f(4'000); // mali bafer da se pozicija pauze brzo prepiše
+    f.ready();
+    CHECK(f.tuneAndWait("ch2") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'000));
+    CHECK(f.commandAndWait(f.api->pause(), "pauza") == Outcome::Success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(6'500)); // > kapacitet bafera
+    CHECK(f.commandAndWait(f.api->resume(), "nastavak") == Outcome::Success); // FR-026.02
+    CHECK_EQ(f.rec.snapshot().mode, int(m11::PlaybackMode::Delayed));
+    std::lock_guard<std::mutex> g(f.rec.m);
+    bool expired = false;
+    for (auto n : f.rec.notices) expired |= n == m11::Notice::PausePositionExpired;
+    CHECK_MSG(expired, "obaveštenje o prepisanoj poziciji pauze (FR-026.03)");
+}
+
+TEST(api_localCommandsRejectedWhenNotAllowed) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.api->pause().error == m11::ErrorCode::InvalidState); // nema aktivnog servisa
+    CHECK(f.tuneAndWait("ch1") == Outcome::Success);
+    CHECK(f.api->resume().error == m11::ErrorCode::InvalidState); // nije u pauzi (FR-025.01)
+    CHECK(f.api->goLive().error == m11::ErrorCode::InvalidState); // već LIVE (FR-027.01)
+    m11::Ack t = f.api->tune("ch2");
+    CHECK(f.api->pause().error == m11::ErrorCode::Busy); // tokom promene kanala (P3, FR-046.05)
+    CHECK(f.rec.await(t.requestId, 10'000) == Outcome::Success);
+    std::lock_guard<std::mutex> g(f.rec.m);
+    bool wait = false;
+    for (auto n : f.rec.notices) wait |= n == m11::Notice::WaitForChannelChange;
+    CHECK(wait);
+}
+
+TEST(api_volumeStepUnmutesLikeJava) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    CHECK(f.api->toggleMute().ok());
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(f.rec.snapshot().muted);
+    CHECK(f.api->volumeStep(+1).ok()); // „+“ tokom mute-a uključuje zvuk (t. 21)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(!f.rec.snapshot().muted);
+    CHECK_EQ(f.rec.snapshot().volume, 55);
 }
 
 TEST(api_unknownServiceIsRejected) {
