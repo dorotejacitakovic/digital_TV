@@ -33,6 +33,31 @@ Preduslov: serveri rade (`tools\start-servers.ps1`), Android TV emulator radi, a
 
 **Dosadašnja proba.** Na TV emulatoru sa testnim APK-om potvrđeni su izbor kanala iz liste, otvaranje vodiča, pregled drugog kanala u vodiču i prelaz MEDIUM → HIGH. Na ažuriranom serveru potvrđeni su popunjen vodič za tri kanala, detalji emisije na OK i povratak na isti red. Pri završetku poslednje TIF sesije zabeležen je RTSP TEARDOWN, a nova sesija prikazala je prvi kadar u istom procesu. [Dokazi provere](../tests/results/EPG-TIF/README.md)
 
+## Provera C++ ulaza (-N)
+
+Iste provere kao iznad, ali na nativnom ulazu: **N** (ili dugme „Ulaz: Java / C++“ u listi kanala), gore desno mora
+pisati „Ulaz: C++“. Zahtevi u predlogu: [native-zahtevi-predlog.md](native-zahtevi-predlog.md).
+
+| ID | Provera | Postupak | Očekivano | Zahtevi | Status |
+|---|---|---|---|---|---|
+| R01-N | Dva TV ulaza | `adb shell dumpsys tv_input` | `M11TvInputService` i `NativeTvInputService` | FR-N01 | uspešno (30.11.2026.) |
+| R03-N | Slika i zvuk | N | `C++: SESSION: ACTIVE`, `C++: API: #… TUNE → SUCCESS`, slika kanala 1 | FR-007, NFR-N01 | uspešno |
+| ZAP-N | Promene kanala | ↑/↓ 15 puta, brojevi, lista; ↑ tri puta brzo | svaka promena sa prvim kadrom; brzo → završava na poslednjem; na serveru 1 RTSP sesija | FR-046 | uspešno (16/16) |
+| R04-N | Pauza, ODLOŽENO, Go LIVE, prepisana pauza | P 10 s P, V; P 70 s P | `ODLOŽENO −00:1x`, LIVE; posle 70 s „Pozicija pauze više nije dostupna…“ i `ODLOŽENO −00:59` | FR-024–027 | uspešno |
+| R05-N | Kvalitet | Q → HIGH | „→ HIGH (u toku)“, pa Gledate/Izabran HIGH | FR-031–035 | uspešno |
+| SIG-N | Prekid toka | `admin/outage?channel=ch1&seconds=8` | „Nema signala – pokušavam ponovo“, zatim sam nastavlja | FR-044/045 | uspešno |
+| EPG-N | Vodič i info | E, ←/→, OK; I | isti raspored kao Java ulaz, „• Sada“, detalji | FR-020–022 | uspešno |
+| PSI-N | Tehnički panel | T na oba ulaza | isti podaci kao Java ulaz i `ffprobe` (101, 0x1000, 0x0100, H.264, AAC) | FR-041 | uspešno |
+| PAR | Paritet (automatski) | `gradlew :native:connectedDebugAndroidTest` | 5 scenarija × (Java, C++) prolaze | FR-N02 | uspešno (10/10, dva puta) |
+| N04 | Oslobađanje resursa | 20 ciklusa otvaranja/zatvaranja C++ ulaza | niti i Native Heap stabilni, 1 RTSP sesija | NFR-N04 | uspešno – [merenje](../tests/results/NFR-N04/README.md) |
+
+**DECODING_FAILED pri prelazu Java → C++ (rešeno).** Ranije je pri skoro svakom prelazu stari plejer prijavljivao
+`ERROR_CODE_DECODING_FAILED` („rendering to non-initialized (obsolete) surface“): `setSurface(null)` iz TIF sesije
+čekao je u redu glavne niti, a Surface TvView-a je u međuvremenu bio uništen gašenjem aktivnosti. Greška je pogađala
+samo plejer koji se gasi (novi ulaz je uvek kretao uspešno). Sada se pri prelazu Surface otpušta pre zatvaranja
+TV sesije, a `setSurface` iz glavne niti deluje odmah (ExoPlayer sačeka da kodek otpusti Surface). Provera: 10 prelazaka
+N i 40 prelazaka u merenju NFR-N04 – 0 `DECODING_FAILED`.
+
 ## Ako nešto ne radi – šta da pošaljete
 - izlaz `tools\collect-logs.ps1` (logcat M11 i greške, dumpsys, kanali, snimak ekrana);
 - kratak opis: šta je pritisnuto i šta se desilo.

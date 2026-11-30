@@ -64,6 +64,8 @@ U Android Studio-u: **More Actions → SDK Manager** (ili *Settings → Language
 
 - kartica **SDK Platforms**: instalirajte **Android SDK Platform 36** za prevođenje aplikacije (`compileSdk = 36`);
 - kartica **SDK Tools**: označite **Android SDK Platform-Tools**, **Android Emulator**, **Android SDK Build-Tools**;
+- za nativni (C++) ulaz još **NDK (Side by side)** i **CMake** – verzije su upisane u `native/build.gradle`
+  (`ndkVersion = '30.0.16248370'`, CMake `4.1.2`); po potrebi u SDK Tools uključite *Show Package Details* i izaberite baš te verzije;
 - kliknite **Apply** i prihvatite licence.
 
 Sam TV image se preuzima u koraku 5 pri pravljenju emulatora.
@@ -266,6 +268,30 @@ Za demonstraciju je zgodna i provera u **ugaonim oznakama**: posle izbora HIGH u
 `→ HIGH (u toku)`, a „Gledate“ se menja u HIGH tek kad reprodukcija pređe granicu. U kadru se tada traka menja u „HIGH 1920x1080“, a vreme teče bez skoka.
 
 U vodiču oznaka **Sada** označava tekuću emisiju. Kada raspored nema opis emisije, videćete „Opis nije dostupan“. Pritisnite **Back/Esc** za povratak na kanal koji ste gledali. [Ručne provere na emulatoru](PROVERA_DEO5.md#provera-novih-prikaza)
+
+### 7.5 Nativni (C++) ulaz
+
+Aplikacija ima dva TV ulaza sa istim ekranom: Java i C++. Ikonica aplikacije otvara **Java** ulaz (Android TV
+launcher prikazuje jednu ikonicu po aplikaciji); **N** ili dugme „Ulaz: Java / C++“ u listi kanala prelazi na drugi.
+Aktivan ulaz uvek piše u gornjem desnom uglu. C++ ulaz se može otvoriti i direktno:
+
+```powershell
+adb shell am start -n rs.m11.iptv/.ui.LiveTvNativeActivity
+```
+
+U Logcat-u (`tag:M11`) poruke nativnog middleware-a imaju prefiks **`C++:`**. Testovi nativnog dela (serveri i
+emulator moraju da rade):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run-native-tests.ps1
+```
+
+```powershell
+.\gradlew.bat :native:connectedDebugAndroidTest
+```
+
+Prvi pokreće C++ testove na emulatoru (na kraju: `C++ TESTOVI: … prošlo, 0 palo`), drugi iste scenarije nad Java i
+C++ ulazom (paritet, rezultat u `native\build\outputs\androidTest-results\`).
 
 ---
 

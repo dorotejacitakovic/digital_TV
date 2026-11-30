@@ -12,6 +12,7 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | `server/` | simulacioni serveri na Windows hostu | SRV-01 OTT MW REST, SRV-02 RTSP/RTP, generator i provera test medija |
 | `core/` | AL – DTV jezgro u čistoj Javi, bez Android zavisnosti (TR-002, TR-003, NFR-010) | MW-01…MW-12, XC-01 *(Deo 3–4)* |
 | `app/` | Application + TIF + Android adapteri (PAL granica); AGP 9.4.1 (Android Studio Rabbit 2) | APP-01…03, TIF-01/02, MW-10, MW-13 *(Deo 5–6)* |
+| `native/` | nativni DTV middleware u C++17 (NDK) za drugi TV ulaz „C++“; jedina JNI klasa `NativeBridge` | MW-01…MW-09, MW-11, MW-12, XC-01 u C++ *(TR-N01–N06)* |
 | `tests/results/` | dokazi provera po ID-ju (logovi, slike) | |
 | `tools/` | skripte za generisanje medija, pokretanje servera i zapis verzija | |
 | `media/` | generisani test mediji (nisu u Git-u) + `SHA256SUMS.txt` | |
@@ -29,6 +30,26 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | 5 | Android aplikacija: TV ulaz (TIF-01), TV Provider Sync (TIF-02), ExoPlayer adapter nad baferom (MW-10), Live TV ekran sa OSD-om i tasterima | ✅ prevodi se (APK, lint bez grešaka); provera na emulatoru: `docs/PROVERA_DEO5.md` |
 | 6 | Android UI (MVC): lista kanala, EPG, dijalog kvaliteta, info dijalog, tehnički panel, fokus | Lista kanala, programski vodič i izbor kvaliteta dostupni su u aplikaciji. [Rezultati i preostale provere](docs/PROVERA_DEO5.md#provera-novih-prikaza) |
 | 7 | Demo skripta, rezultati testova, §12–14 i §16, dopuna RTM-a | ⏳ |
+| N | Nativni TV ulaz (C++): isti UI, izbor ulaza tasterom N; sve funkcije Java ulaza u C++ middleware-u | ✅ grana `native-input`; 52 C++ testa na emulatoru, 10 instrumentovanih testova pariteta (FR-N02), NFR-N04 izmeren. [Provere C++ ulaza](docs/PROVERA_DEO5.md#provera-c-ulaza-n) |
+
+## Nativni TV ulaz (`native/`)
+
+Drugi TV ulaz čiji je DTV middleware u C++17. Korisnički interfejs, TV Provider i ExoPlayer (PAL) su zajednički;
+ulaz se bira u aplikaciji tasterom **N** ili dugmetom „Ulaz: Java / C++“ u listi kanala, a aktivan ulaz uvek piše u
+gornjem desnom uglu. Predlog zahteva: [docs/native-zahtevi-predlog.md](docs/native-zahtevi-predlog.md).
+
+| Deo | Gde | Šta radi |
+|---|---|---|
+| C++ jezgro | `native/src/main/cpp/m11/` | TS/PSI parser, Timeshift bafer, RTSP/RTP, sesija (zapping, kvalitet, oporavak), reprodukcija (pauza, ODLOŽENO, Go LIVE), katalog i EPG (REST + sopstveni JSON), Stream Info, event loop |
+| JNI | `native/src/main/cpp/jni/m11_jni.cpp` + `NativeBridge.java` | jedina JNI granica (TR-N03); globalne reference, prikačivanje niti petlje na JVM, okvir lokalnih referenci po pozivu, gašenje čeka niti i čitanja (NFR-N04) |
+| Java facade | `NativeIptvApi.java` | implementira isti ugovor `Iptv` kao Java `IptvApi`, pa UI radi isto nad oba ulaza |
+| Testovi | `native/src/test/cpp/`, `native/src/androidTest/` | C++ testovi (samo standardna biblioteka) i instrumentovani testovi pariteta Java/C++ (JUnit 4, AndroidX Test) |
+
+```powershell
+.\gradlew.bat test                                                       # Java testovi (server + jezgro)
+powershell -ExecutionPolicy Bypass -File tools\run-native-tests.ps1      # C++ testovi na emulatoru (serveri rade)
+.\gradlew.bat :native:connectedDebugAndroidTest                          # paritet Java/C++ na emulatoru
+```
 
 ## Brzi početak (Windows, PowerShell)
 
@@ -84,7 +105,7 @@ Sve kontrolne odluke izvršavaju se u jednoj niti middleware-a (event loop), pa 
 blokirajući RTSP/HTTP pozivi idu u pozadinske niti, a zastareli rezultati se odbacuju po RequestId/RouteId (FR-046.04).
 
 ```powershell
-.\gradlew.bat test        # svi testovi: server (12) + jezgro (35)
+.\gradlew.bat test        # svi Java testovi: server (12) + jezgro (38)
 ```
 
 ## Ugovori prema klijentu

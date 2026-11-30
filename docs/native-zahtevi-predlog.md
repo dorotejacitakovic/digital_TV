@@ -38,10 +38,9 @@ Kad specifikacija bude prilagođena, oznake tačaka treba zameniti ID-jevima odg
 
 ## Otvorena pitanja
 
-1. **TR-N05 (c) uvodi nove test biblioteke.** Postojeći testovi (`core`, `server`) su JVM testovi na **JUnit 5**
-   (`org.junit.jupiter:junit-jupiter:5.10.3`); JUnit 4 i AndroidX Test se u projektu trenutno ne koriste, a folder
-   `androidTest` ne postoji. Testovi na emulatoru (AndroidJUnitRunner) zahtevaju JUnit 4, jer JUnit 5 na Androidu
-   radi samo uz dodatni plugin treće strane. Treba potvrditi da su JUnit 4 i AndroidX Test dozvoljeni.
-2. **NFR-N04:** tolerancija za memoriju i broj niti upisuje se kao broj posle prvog merenja na radnom C++ ulazu.
+1. ~~**TR-N05 (c)**~~ – **rešeno (odobreno 30.11.2026.):** JUnit 4 i AndroidX Test se koriste samo za instrumentovane
+   testove pariteta u modulu `native` (`androidTest`); JVM testovi `core`/`server` ostaju na JUnit 5.
+2. **NFR-N04:** prvo merenje je urađeno ([rezultat](../tests/results/NFR-N04/README.md)); predlog tolerancije:
+   broj niti ±3 u odnosu na početak (pool-ovi Java middleware-a), *Native alloc* ±1 MB.
 3. **TR-N04:** zadržavanje ExoPlayer-a u Javi čeka potvrdu profesora.
 4. **TR-N06** je označen kao TR (ograničenje razvoja); po potrebi može biti NFR.
