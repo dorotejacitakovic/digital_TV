@@ -14,7 +14,8 @@ add_executable(m11native_tests
         test_main.cpp
         SynthTs.cpp
         Crc32MpegTest.cpp
-        PsiParserTest.cpp)
+        PsiParserTest.cpp
+        TimeshiftBufferTest.cpp)
 
 target_compile_options(m11native_tests PRIVATE -Wall -Wextra)
 target_link_libraries(m11native_tests PRIVATE m11core)
