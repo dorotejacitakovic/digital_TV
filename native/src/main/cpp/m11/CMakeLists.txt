@@ -1,8 +1,13 @@
 # m11core – nativno DTV jezgro bez JNI-ja (statička biblioteka). Koriste je libm11native.so i C++ testovi
 # (native/src/test/cpp), pa se isti kod testira i pokreće u aplikaciji.
 add_library(m11core STATIC
+        platform/Clock.cpp
         platform/Diag.cpp
         buffer/TimeshiftBuffer.cpp
+        rtsp/RtspClient.cpp
+        rtp/RtpReceiver.cpp
+        rtp/UdpRtpSource.cpp
+        session/MediaRoute.cpp
         ts/Crc32Mpeg.cpp
         ts/SectionAssembler.cpp
         ts/PsiTables.cpp
