@@ -7,9 +7,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+add_subdirectory(m11)
+
 add_library(m11native SHARED
         jni/m11_jni.cpp)
 
 target_compile_options(m11native PRIVATE -Wall -Wextra)
-# log = Android Logcat (__android_log_print)
-target_link_libraries(m11native PRIVATE log)
+# m11core = nativno jezgro; log = Android Logcat (__android_log_print)
+target_link_libraries(m11native PRIVATE m11core log)

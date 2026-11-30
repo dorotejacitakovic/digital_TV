@@ -1,0 +1,11 @@
+# m11core – nativno DTV jezgro bez JNI-ja (statička biblioteka). Koriste je libm11native.so i C++ testovi
+# (native/src/test/cpp), pa se isti kod testira i pokreće u aplikaciji.
+add_library(m11core STATIC
+        ts/Crc32Mpeg.cpp
+        ts/SectionAssembler.cpp
+        ts/PsiTables.cpp
+        ts/PsiParser.cpp)
+
+target_include_directories(m11core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_features(m11core PUBLIC cxx_std_17)
+target_compile_options(m11core PRIVATE -Wall -Wextra)
