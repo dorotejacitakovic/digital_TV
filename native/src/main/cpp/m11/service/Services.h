@@ -2,6 +2,7 @@
 // C++ port m11.core.model.Service, m11.core.service.ServiceManager i RestClient.fetchServices.
 #pragma once
 
+#include "Epg.h"
 #include "m11/model/Quality.h"
 #include "m11/platform/Diag.h"
 
@@ -48,6 +49,8 @@ public:
     RestClient(std::string baseUrl, int timeoutMs, Diag &diag);
     /** GET /api/services. @throws std::runtime_error (mreža ili neispravan odgovor) */
     std::vector<Service> fetchServices();
+    /** GET /api/epg?from=…&to=… (UTC, ISO-8601). @throws std::runtime_error */
+    std::vector<EpgEvent> fetchEpg(int64_t fromUtcMs, int64_t toUtcMs);
 
 private:
     std::string baseUrl_;

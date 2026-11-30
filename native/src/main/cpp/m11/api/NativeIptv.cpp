@@ -78,40 +78,43 @@ Ack NativeIptv::initialize() {
         if (state_ != ApiState::New) return Ack::rejected(ErrorCode::InvalidState);
         int64_t id = nextRequestId_++;
         state_ = ApiState::Initializing;
-        loadCatalog(id);
+        loadCatalog(id, true);
         if (tick_ == 0) tick_ = loop_.scheduleRepeating([this] { publishStatus(); }, cfg_.statusTickMs);
         return Ack::accepted(id);
     });
 }
 
-void NativeIptv::loadCatalog(int64_t id) {
-    io_.execute([this, id] {
+void NativeIptv::loadCatalog(int64_t id, bool initializing) {
+    io_.execute([this, id, initializing] {
         try {
             std::vector<Service> list = rest_.fetchServices();
-            loop_.post([this, id, list] { onCatalog(id, list, ""); });
+            loop_.post([this, id, initializing, list] { onCatalog(id, initializing, list, ""); });
         } catch (const std::exception &e) {
             std::string why = e.what();
-            loop_.post([this, id, why] { onCatalog(id, {}, why.empty() ? "nepoznata greška" : why); });
+            loop_.post([this, id, initializing, why] {
+                onCatalog(id, initializing, {}, why.empty() ? "nepoznata greška" : why);
+            });
         }
     });
 }
 
-void NativeIptv::onCatalog(int64_t id, std::vector<Service> list, const std::string &error) {
+void NativeIptv::onCatalog(int64_t id, bool initializing, std::vector<Service> list, const std::string &error) {
+    Command cmd = initializing ? Command::Initialize : Command::RefreshServices;
     if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return;
     if (error.empty()) {
-        catalog_.replace(std::move(list));
+        catalog_.replace(std::move(list)); // potpuna zamena (t. 12); aktivni servis se ne prekida
         clearNotice(Notice::RestUnavailable);
-        if (state_ == ApiState::Initializing) state_ = ApiState::Ready;
+        if (initializing && state_ == ApiState::Initializing) state_ = ApiState::Ready;
         loop_.cancel(catalogRetry_);
         catalogRetry_ = 0;
-        notifyFinished(id, Command::Initialize, Outcome::Success, std::nullopt);
+        notifyFinished(id, cmd, Outcome::Success, std::nullopt);
         listener_.onServices(catalog_.services());
-        listener_.onEpgChanged(); // EPG u C++ dolazi u koraku 8; aplikacija osvežava prikaz
+        refreshEpgInternal(nextRequestId_++);
     } else {
         diag_.w(kApi, "katalog nije dostupan: " + error);
-        showNotice(Notice::RestUnavailable); // aktivna reprodukcija se nastavlja
-        if (state_ == ApiState::Initializing) state_ = ApiState::New;
-        notifyFinished(id, Command::Initialize, Outcome::Failed, ErrorCode::NetworkError);
+        showNotice(Notice::RestUnavailable); // aktivna reprodukcija se nastavlja (FR-043.03)
+        if (initializing && state_ == ApiState::Initializing) state_ = ApiState::New;
+        notifyFinished(id, cmd, Outcome::Failed, ErrorCode::NetworkError);
         if (!catalog_.isLoaded()) {
             loop_.cancel(catalogRetry_);
             catalogRetry_ = loop_.schedule([this] {
@@ -119,6 +122,88 @@ void NativeIptv::onCatalog(int64_t id, std::vector<Service> list, const std::str
             }, cfg_.catalogRetryMs);
         }
     }
+}
+
+// ------------------------------------------------------------------ servisi i EPG (A10, SEQ-07)
+
+Ack NativeIptv::refreshServices() {
+    return loop_.call([&]() -> Ack {
+        if (!accepting()) return Ack::rejected(ErrorCode::InvalidState);
+        int64_t id = nextRequestId_++;
+        loadCatalog(id, false);
+        return Ack::accepted(id);
+    });
+}
+
+Ack NativeIptv::refreshEpg() {
+    return loop_.call([&]() -> Ack {
+        if (!accepting()) return Ack::rejected(ErrorCode::InvalidState);
+        int64_t id = nextRequestId_++;
+        refreshEpgInternal(id);
+        return Ack::accepted(id);
+    });
+}
+
+Ack NativeIptv::ensureEpgFresh() {
+    return loop_.call([&]() -> Ack {
+        if (!epg_.needsRefresh(clock_.nowUtcMs(), cfg_.epgMaxAgeMs)) return Ack::rejected(ErrorCode::InvalidState);
+        int64_t id = nextRequestId_++;
+        refreshEpgInternal(id);
+        return Ack::accepted(id);
+    });
+}
+
+void NativeIptv::refreshEpgInternal(int64_t id) {
+    int64_t now = clock_.nowUtcMs();
+    int64_t from = now - 3'600'000, to = now + cfg_.epgHorizonMs;
+    io_.execute([this, id, from, to] {
+        try {
+            std::vector<EpgEvent> events = rest_.fetchEpg(from, to);
+            loop_.post([this, id, events] {
+                if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return;
+                epg_.replace(events, clock_.nowUtcMs());
+                clearNotice(Notice::EpgStale);
+                notifyFinished(id, Command::RefreshEpg, Outcome::Success, std::nullopt);
+                listener_.onEpgChanged();
+                scheduleEpgChange();
+            });
+        } catch (const std::exception &e) {
+            std::string why = e.what();
+            loop_.post([this, id, why] {
+                if (state_ == ApiState::Closed || state_ == ApiState::Releasing) return;
+                diag_.w(kApi, "EPG nije dostupan: " + why);
+                epg_.markStale(); // FR-043.02: postojeći podaci ostaju
+                showNotice(epg_.hasData() ? Notice::EpgStale : Notice::RestUnavailable);
+                notifyFinished(id, Command::RefreshEpg, Outcome::Failed, ErrorCode::NetworkError);
+                listener_.onEpgChanged();
+            });
+        }
+    });
+}
+
+/** FR-022.03: vremenski događaj na kraju tekuće emisije → aplikacija ponovo traži now/next. */
+void NativeIptv::scheduleEpgChange() {
+    loop_.cancel(epgTimer_);
+    epgTimer_ = 0;
+    int64_t now = clock_.nowUtcMs();
+    int64_t t = epg_.nextChangeUtcMs(now);
+    if (t < 0) return;
+    epgTimer_ = loop_.schedule([this] {
+        listener_.onEpgChanged();
+        scheduleEpgChange();
+    }, std::max<int64_t>(100, t - now + 50));
+}
+
+std::vector<EpgEvent> NativeIptv::getEpg(const std::string &serviceId, int64_t fromUtcMs, int64_t toUtcMs) {
+    return loop_.call([&] { return epg_.events(serviceId, fromUtcMs, toUtcMs); });
+}
+
+NowNext NativeIptv::getNowNext(const std::string &serviceId) {
+    return loop_.call([&] { return epg_.nowNext(serviceId, clock_.nowUtcMs()); });
+}
+
+bool NativeIptv::isEpgStale() {
+    return loop_.call([&] { return epg_.isStale(); });
 }
 
 // ------------------------------------------------------------------ izbor servisa (zapping)
@@ -405,7 +490,8 @@ Ack NativeIptv::release() {
             state_ = ApiState::Releasing;
             loop_.cancel(tick_);
             loop_.cancel(catalogRetry_);
-            tick_ = catalogRetry_ = 0;
+            loop_.cancel(epgTimer_);
+            tick_ = catalogRetry_ = epgTimer_ = 0;
             cancelTune(ErrorCode::Cancelled);
             deactivatePlayback();
             closeRoute(activeRoute_);

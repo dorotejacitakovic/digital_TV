@@ -30,8 +30,8 @@ import m11.core.playback.PlayerPort;
  * događaje preko {@link NativeBridge} (jedina JNI granica) i pravi iste modele ({@link PlaybackStatus},
  * {@link Service}…) koje korisnički interfejs koristi i za Java ulaz.
  *
- * <p>Korak 7: katalog, promena servisa i zapping, LIVE reprodukcija, zvuk. Pauza, kvalitet, EPG i tehnički panel
- * se na C++ ulazu dodaju u narednim koracima; do tada se odbijaju sa NOT_AVAILABLE.
+ * <p>Koraci 7–8: katalog i EPG, promena servisa i zapping, LIVE reprodukcija, zvuk. Pauza, kvalitet i tehnički
+ * panel se na C++ ulazu dodaju u narednim koracima; do tada se odbijaju sa NOT_AVAILABLE.
  */
 public final class NativeIptvApi implements Iptv {
     /** Priprema playera nad izvorom čitanja nativnog bafera (u aplikaciji: ExoPlayerAdapter.prepareSource). */
@@ -108,12 +108,33 @@ public final class NativeIptvApi implements Iptv {
     @Override public PlaybackStatus getStatus() { return status; }
     @Override public List<Service> getServices() { return services; }
     @Override public StreamInfo getStreamInfo() { return null; }
-    @Override public NowNext getNowNext(String serviceId) { return new NowNext(null, null, false); }
-    @Override public List<EpgEvent> getEpg(String serviceId, long fromUtcMs, long toUtcMs) { return Collections.emptyList(); }
+
+    @Override
+    public NowNext getNowNext(String serviceId) {
+        List<EpgEvent> two = events(bridge.getNowNext(serviceId));
+        return new NowNext(two.get(0), two.get(1), bridge.isEpgStale());
+    }
+
+    @Override
+    public List<EpgEvent> getEpg(String serviceId, long fromUtcMs, long toUtcMs) {
+        return Collections.unmodifiableList(events(bridge.getEpg(serviceId, fromUtcMs, toUtcMs)));
+    }
+
+    /** Object[]{String[] po 4, long[] po 2} iz NativeBridge-a → emisije; id null = nema emisije (null u listi). */
+    private static List<EpgEvent> events(Object[] raw) {
+        String[] s = (String[]) raw[0];
+        long[] t = (long[]) raw[1];
+        List<EpgEvent> out = new ArrayList<>(t.length / 2);
+        for (int i = 0; i < t.length / 2; i++) {
+            out.add(s[i * 4] == null ? null
+                    : new EpgEvent(s[i * 4], s[i * 4 + 1], s[i * 4 + 2], t[i * 2], t[i * 2 + 1], s[i * 4 + 3]));
+        }
+        return out;
+    }
     @Override public Service adjacentService(String from, int direction) { return byId(bridge.adjacentServiceId(from, direction)); }
     @Override public Service serviceByNumber(int number) { return byId(bridge.serviceIdByNumber(number)); }
     @Override public void reportInvalidNumber() { bridge.reportInvalidNumber(); }
-    @Override public boolean isEpgStale() { return false; }
+    @Override public boolean isEpgStale() { return bridge.isEpgStale(); }
 
     @Override
     public void setVolumeOutput(PlaybackController.VolumeOutput out) {
@@ -133,9 +154,9 @@ public final class NativeIptvApi implements Iptv {
     }
 
     // ================================================================== servisi i EPG
-    @Override public Ack refreshServices() { return notYet("osvežavanje kataloga"); }
-    @Override public Ack refreshEpg() { return notYet("EPG"); }
-    @Override public Ack ensureEpgFresh() { return Ack.rejected(ErrorCode.INVALID_STATE); }
+    @Override public Ack refreshServices() { return ack(bridge.refreshServices()); }
+    @Override public Ack refreshEpg() { return ack(bridge.refreshEpg()); }
+    @Override public Ack ensureEpgFresh() { return ack(bridge.ensureEpgFresh()); }
 
     // ================================================================== izbor servisa
     @Override public Ack tuneDefault() { return ack(bridge.tuneDefault()); }

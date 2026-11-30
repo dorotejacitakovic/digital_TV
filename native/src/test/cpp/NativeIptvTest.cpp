@@ -162,7 +162,8 @@ struct Fixture {
     Fixture() {
         m11::NativeConfig cfg;
         cfg.restBaseUrl = "http://" + host() + ":8080";
-        api = std::make_unique<NativeIptv>(cfg, rec, player, m11::Diag::none(), m11::Clock::system());
+        m11::Diag &diag = option("verbose", "0") == "1" ? m11::Diag::stdoutDiag() : m11::Diag::none();
+        api = std::make_unique<NativeIptv>(cfg, rec, player, diag, m11::Clock::system());
         player.api = api.get();
     }
     ~Fixture() {
@@ -244,6 +245,38 @@ TEST(api_manyChannelChangesDoNotLeakThreads) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1'000)); // stare rute se zatvaraju u pozadini
     int after = threadCount();
     CHECK_MSG(after <= before + 1, "NFR-N04: broj niti posle 15 promena kanala " << before << " → " << after);
+}
+
+TEST(api_epgLoadedAfterCatalogAndRefreshRules) {
+    requireServer();
+    Fixture f;
+    f.ready();
+    m11::NowNext nn;
+    for (int i = 0; i < 60 && !nn.now; i++) { // EPG se učitava posle kataloga
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        nn = f.api->getNowNext("ch1");
+    }
+    CHECK_MSG(nn.now.has_value(), "tekuća emisija ch1 (FR-022.01)");
+    CHECK(nn.next.has_value());
+    CHECK(nn.now->endUtcMs <= nn.next->startUtcMs);
+    CHECK(!nn.stale);
+    int64_t now = m11::Clock::system().nowUtcMs();
+    for (const char *svc : {"ch1", "ch2", "ch3"}) {
+        auto l = f.api->getEpg(svc, now - 3'600'000, now + 24 * 3'600'000);
+        CHECK_MSG(l.size() > 5, svc << ": raspored za 24 h");
+        for (size_t i = 1; i < l.size(); i++) CHECK(l[i - 1].startUtcMs <= l[i].startUtcMs); // FR-020.05
+        for (const auto &e : l) {
+            CHECK_EQ(e.serviceId, std::string(svc)); // FR-020.02
+            CHECK_MSG(e.description && !e.description->empty(), "opis emisije " << e.id); // FR-005.05
+        }
+    }
+    CHECK_MSG(f.api->ensureEpgFresh().error == m11::ErrorCode::InvalidState, "sveži podaci se ne osvežavaju (t. 12)");
+    m11::Ack r = f.api->refreshEpg();
+    CHECK(r.ok());
+    CHECK(f.rec.await(r.requestId, 6'000) == Outcome::Success);
+    m11::Ack s = f.api->refreshServices();
+    CHECK(s.ok());
+    CHECK(f.rec.await(s.requestId, 6'000) == Outcome::Success);
 }
 
 TEST(api_unknownServiceIsRejected) {

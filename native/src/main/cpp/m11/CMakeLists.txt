@@ -6,6 +6,7 @@ add_library(m11core STATIC
         platform/EventLoop.cpp
         platform/Http.cpp
         json/Json.cpp
+        service/Epg.cpp
         service/Services.cpp
         api/NativeIptv.cpp
         buffer/TimeshiftBuffer.cpp

@@ -70,6 +70,21 @@ public final class NativeBridge {
     // ------------------------------------------------------------------ komande i upiti (bilo koja nit)
     public int state() { return nativeState(handle); }
     public long initialize() { return nativeInitialize(handle); }
+    public long refreshServices() { return nativeRefreshServices(handle); }
+    public long refreshEpg() { return nativeRefreshEpg(handle); }
+    public long ensureEpgFresh() { return nativeEnsureEpgFresh(handle); }
+    public boolean isEpgStale() { return nativeIsEpgStale(handle); }
+
+    /**
+     * Emisije servisa u intervalu: Object[]{String[] (id, serviceId, naslov, opis|null – po 4 za svaku emisiju),
+     * long[] (početak, kraj – po 2)}.
+     */
+    public Object[] getEpg(String serviceId, long fromUtcMs, long toUtcMs) {
+        return nativeGetEpg(handle, serviceId, fromUtcMs, toUtcMs);
+    }
+
+    /** Tekuća i sledeća emisija u istom formatu kao {@link #getEpg}, uvek dva mesta; id null = nema emisije. */
+    public Object[] getNowNext(String serviceId) { return nativeGetNowNext(handle, serviceId); }
     public long tune(String serviceId) { return nativeTune(handle, serviceId); }
     public long tuneDefault() { return nativeTuneDefault(handle); }
     public long tuneNumber(int number) { return nativeTuneNumber(handle, number); }
@@ -150,6 +165,12 @@ public final class NativeBridge {
     private static native void nativeDestroy(long h);
     private static native int nativeState(long h);
     private static native long nativeInitialize(long h);
+    private static native long nativeRefreshServices(long h);
+    private static native long nativeRefreshEpg(long h);
+    private static native long nativeEnsureEpgFresh(long h);
+    private static native boolean nativeIsEpgStale(long h);
+    private static native Object[] nativeGetEpg(long h, String serviceId, long fromUtcMs, long toUtcMs);
+    private static native Object[] nativeGetNowNext(long h, String serviceId);
     private static native long nativeTune(long h, String serviceId);
     private static native long nativeTuneDefault(long h);
     private static native long nativeTuneNumber(long h, int number);

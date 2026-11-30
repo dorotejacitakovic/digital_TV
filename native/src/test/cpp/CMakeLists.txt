@@ -19,7 +19,9 @@ add_executable(m11native_tests
         RtpReceiverTest.cpp
         RouteIntegrationTest.cpp
         NativeIptvTest.cpp
-        JsonTest.cpp)
+        JsonTest.cpp
+        EpgTest.cpp
+        RestClientTest.cpp)
 
 target_compile_options(m11native_tests PRIVATE -Wall -Wextra)
 target_link_libraries(m11native_tests PRIVATE m11core)

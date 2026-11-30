@@ -2,9 +2,9 @@
 // operationFinished po prihvaćenom zahtevu; potvrđeno stanje objavljuje kroz onStatus. Sve odluke se donose u
 // jednoj niti (EventLoop); blokirajući RTSP/HTTP pozivi idu u IoExecutor.
 //
-// Obim (korak 7): katalog servisa (REST), promena servisa sa zappingom (stari servis radi dok nova RTSP sesija ne
-// krene, noviji zahtev zamenjuje stariji, FR-046), LIVE reprodukcija iz Timeshift bafera kroz player (PAL), zvuk,
-// kraj TV sesije i gašenje. Pauza, kvalitet, EPG, Stream Info i oporavak dolaze u koracima 8–11.
+// Obim (koraci 7–8): katalog servisa i EPG (REST), promena servisa sa zappingom (stari servis radi dok nova RTSP
+// sesija ne krene, noviji zahtev zamenjuje stariji, FR-046), LIVE reprodukcija iz Timeshift bafera kroz player
+// (PAL), zvuk, kraj TV sesije i gašenje. Pauza, kvalitet, Stream Info i oporavak dolaze u koracima 9–11.
 #pragma once
 
 #include "Codes.h"
@@ -38,6 +38,8 @@ struct NativeConfig {
     int volumeStep = 5;
     int initialVolume = 50;
     int64_t statusTickMs = 1'000;
+    int64_t epgHorizonMs = int64_t(24) * 3'600'000;
+    int64_t epgMaxAgeMs = 5 * 60'000;
 };
 
 /** Potvrđeno stanje (API 9.8 PlaybackStatus); kvalitet -1 = nema. */
@@ -94,9 +96,18 @@ public:
     ApiState state() const { return state_; }
     std::string adjacentServiceId(const std::string &fromServiceId, int direction);
     std::string serviceIdByNumber(int number);
+    /** Emisije servisa u intervalu, po početku (FR-020). */
+    std::vector<EpgEvent> getEpg(const std::string &serviceId, int64_t fromUtcMs, int64_t toUtcMs);
+    /** Tekuća i sledeća emisija (FR-022). */
+    NowNext getNowNext(const std::string &serviceId);
+    bool isEpgStale();
 
     // ---------------------------------------------------------------- komande (Ack odmah)
     Ack initialize();
+    Ack refreshServices();
+    Ack refreshEpg();
+    /** Pri otvaranju vodiča: osvežavanje samo ako su podaci stariji od 5 min ili neažurni (t. 12). */
+    Ack ensureEpgFresh();
     Ack tune(const std::string &serviceId);
     Ack tuneDefault();
     Ack tuneNumber(int number);
@@ -129,8 +140,10 @@ private:
     enum class Play { Inactive, Starting, Live, Stalled };
 
     Ack tuneTo(const Service *target);
-    void loadCatalog(int64_t id);
-    void onCatalog(int64_t id, std::vector<Service> list, const std::string &error);
+    void loadCatalog(int64_t id, bool initializing);
+    void onCatalog(int64_t id, bool initializing, std::vector<Service> list, const std::string &error);
+    void refreshEpgInternal(int64_t id);
+    void scheduleEpgChange();
     void onTunePrepared(int64_t token, std::shared_ptr<MediaRoute> route);
     void onTuneFailed(int64_t token, std::shared_ptr<MediaRoute> route, const std::string &reason);
     void onTuneTimeout(int64_t token);
@@ -157,6 +170,7 @@ private:
     TimeshiftBuffer buffer_;
     RestClient rest_;
     ServiceCatalog catalog_;
+    EpgManager epg_;
     std::atomic<ApiState> state_{ApiState::New};
 
     // čitači bafera koje player koristi (pristup i iz niti playera)
@@ -169,7 +183,7 @@ private:
     int64_t pendingId_ = -1;
     std::optional<Command> pendingCmd_;
     std::set<Notice> activeNotices_;
-    uint64_t tick_ = 0, catalogRetry_ = 0;
+    uint64_t tick_ = 0, catalogRetry_ = 0, epgTimer_ = 0;
 
     int64_t nextRouteId_ = 1;
     int64_t sessionId_ = 0;

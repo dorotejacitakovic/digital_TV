@@ -83,4 +83,30 @@ std::vector<Service> RestClient::fetchServices() {
     }
 }
 
+std::vector<EpgEvent> RestClient::fetchEpg(int64_t fromUtcMs, int64_t toUtcMs) {
+    std::string body = httpGet(baseUrl_ + "/api/epg?from=" + formatIsoUtc(fromUtcMs) + "&to=" + formatIsoUtc(toUtcMs),
+                               timeoutMs_);
+    try {
+        json::Value root = json::parse(body);
+        if (!root.isArray()) throw std::invalid_argument("očekivan niz emisija");
+        std::vector<EpgEvent> out;
+        out.reserve(root.items.size());
+        for (const json::Value &m : root.items) {
+            EpgEvent e;
+            e.id = m.reqStr("id");
+            e.serviceId = m.reqStr("serviceId");
+            e.title = m.reqStr("title");
+            e.startUtcMs = parseIsoUtc(m.reqStr("start"));
+            e.endUtcMs = parseIsoUtc(m.reqStr("end"));
+            const json::Value *d = m.get("description");
+            if (d && d->type == json::Value::Type::String) e.description = d->string;
+            out.push_back(std::move(e));
+        }
+        diag_.i("REST", "EPG: " + std::to_string(out.size()) + " emisija");
+        return out;
+    } catch (const std::invalid_argument &e) {
+        throw std::runtime_error(std::string("Neispravan odgovor /api/epg: ") + e.what());
+    }
+}
+
 } // namespace m11

@@ -300,6 +300,91 @@ JNI_FN(jlong, nativeInitialize)(JNIEnv *, jclass, jlong h) {
     return command(h, [](m11::NativeIptv &a) { return a.initialize(); });
 }
 
+JNI_FN(jlong, nativeRefreshServices)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.refreshServices(); });
+}
+
+JNI_FN(jlong, nativeRefreshEpg)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.refreshEpg(); });
+}
+
+JNI_FN(jlong, nativeEnsureEpgFresh)(JNIEnv *, jclass, jlong h) {
+    return command(h, [](m11::NativeIptv &a) { return a.ensureEpgFresh(); });
+}
+
+JNI_FN(jboolean, nativeIsEpgStale)(JNIEnv *, jclass, jlong h) {
+    Bridge *b = bridge(h);
+    if (b == nullptr || b->closing) return JNI_FALSE;
+    try {
+        return b->api->isEpgStale() ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception &) {
+        return JNI_FALSE;
+    }
+}
+
+namespace {
+/**
+ * Emisije za Javu kao Object[]{String[] (id, serviceId, title, opis|null po emisiji), long[] (početak, kraj po
+ * emisiji)}; null element (nullptr) znači da emisije nema (npr. nema tekuće emisije). Poziva se iz Java niti.
+ */
+jobjectArray eventsToJava(JNIEnv *env, const std::vector<const m11::EpgEvent *> &events) {
+    jsize n = jsize(events.size());
+    jclass strCls = env->FindClass("java/lang/String");
+    jclass objCls = env->FindClass("java/lang/Object");
+    jobjectArray strs = env->NewObjectArray(n * 4, strCls, nullptr);
+    jlongArray times = env->NewLongArray(n * 2);
+    std::vector<jlong> t(size_t(n) * 2, 0);
+    for (jsize i = 0; i < n; i++) {
+        const m11::EpgEvent *e = events[size_t(i)];
+        if (e == nullptr) continue;
+        env->PushLocalFrame(8);
+        env->SetObjectArrayElement(strs, i * 4, env->NewStringUTF(e->id.c_str()));
+        env->SetObjectArrayElement(strs, i * 4 + 1, env->NewStringUTF(e->serviceId.c_str()));
+        env->SetObjectArrayElement(strs, i * 4 + 2, env->NewStringUTF(e->title.c_str()));
+        if (e->description) env->SetObjectArrayElement(strs, i * 4 + 3, env->NewStringUTF(e->description->c_str()));
+        env->PopLocalFrame(nullptr);
+        t[size_t(i) * 2] = e->startUtcMs;
+        t[size_t(i) * 2 + 1] = e->endUtcMs;
+    }
+    env->SetLongArrayRegion(times, 0, n * 2, t.data());
+    jobjectArray out = env->NewObjectArray(2, objCls, nullptr);
+    env->SetObjectArrayElement(out, 0, strs);
+    env->SetObjectArrayElement(out, 1, times);
+    env->DeleteLocalRef(strs);
+    env->DeleteLocalRef(times);
+    env->DeleteLocalRef(strCls);
+    env->DeleteLocalRef(objCls);
+    return out;
+}
+} // namespace
+
+JNI_FN(jobjectArray, nativeGetEpg)(JNIEnv *env, jclass, jlong h, jstring serviceId, jlong fromUtcMs, jlong toUtcMs) {
+    Bridge *b = bridge(h);
+    std::vector<m11::EpgEvent> events;
+    if (b != nullptr && !b->closing) {
+        try {
+            events = b->api->getEpg(toStd(env, serviceId), fromUtcMs, toUtcMs);
+        } catch (const std::exception &) {
+        }
+    }
+    std::vector<const m11::EpgEvent *> ptrs;
+    for (const auto &e : events) ptrs.push_back(&e);
+    return eventsToJava(env, ptrs);
+}
+
+/** Tekuća i sledeća emisija: dva mesta (now, next) u formatu eventsToJava; stale je u nativeIsEpgStale. */
+JNI_FN(jobjectArray, nativeGetNowNext)(JNIEnv *env, jclass, jlong h, jstring serviceId) {
+    Bridge *b = bridge(h);
+    m11::NowNext nn;
+    if (b != nullptr && !b->closing) {
+        try {
+            nn = b->api->getNowNext(toStd(env, serviceId));
+        } catch (const std::exception &) {
+        }
+    }
+    return eventsToJava(env, {nn.now ? &*nn.now : nullptr, nn.next ? &*nn.next : nullptr});
+}
+
 JNI_FN(jlong, nativeTune)(JNIEnv *env, jclass, jlong h, jstring serviceId) {
     std::string id = toStd(env, serviceId);
     return command(h, [&](m11::NativeIptv &a) { return a.tune(id); });

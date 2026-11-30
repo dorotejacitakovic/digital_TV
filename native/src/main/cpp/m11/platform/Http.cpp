@@ -66,14 +66,21 @@ std::string httpGet(const std::string &url, int timeoutMs) {
     timeval tv{timeoutMs / 1000, (timeoutMs % 1000) * 1000};
     ::setsockopt(s.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     ::setsockopt(s.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    std::string req = "GET " + path + " HTTP/1.0\r\nHost: " + hostPort
-            + "\r\nAccept: application/json\r\nUser-Agent: M11-IPTV/1.0\r\nConnection: close\r\n\r\n";
+    // HTTP/1.1: server šalje Content-Length i ne zatvara vezu odmah; čita se tačno toliko bajtova, pa klijent sam
+    // zatvara vezu. (Sa HTTP/1.0 + Connection: close server zatvara vezu odmah posle slanja, a na mreži emulatora
+    // se tada kod većih odgovora gubio poneki bajt.)
+    std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + hostPort
+            + "\r\nAccept: application/json\r\nUser-Agent: M11-IPTV/1.0\r\n\r\n";
     if (::send(s.fd, req.data(), req.size(), MSG_NOSIGNAL) != ssize_t(req.size())) {
         throw HttpException("HTTP zahtev nije poslat", -1);
     }
     std::string out;
     char buf[16384];
+    size_t headEnd = std::string::npos;
+    long long expected = -1; // Content-Length, -1 = do zatvaranja veze
     while (true) {
+        if (headEnd != std::string::npos && expected >= 0
+            && static_cast<long long>(out.size() - headEnd - 4) >= expected) break;
         ssize_t n = ::recv(s.fd, buf, sizeof buf, 0);
         if (n == 0) break;
         if (n < 0) {
@@ -82,13 +89,30 @@ std::string httpGet(const std::string &url, int timeoutMs) {
                                                 : std::string("HTTP: ") + std::strerror(errno), -1);
         }
         out.append(buf, size_t(n));
+        if (headEnd == std::string::npos) {
+            headEnd = out.find("\r\n\r\n");
+            if (headEnd != std::string::npos) {
+                std::string head = out.substr(0, headEnd);
+                for (char &c : head) c = char((c >= 'A' && c <= 'Z') ? c + 32 : c);
+                size_t cl = head.find("\r\ncontent-length:");
+                if (cl != std::string::npos) expected = std::atoll(head.c_str() + cl + 17);
+                if (head.find("\r\ntransfer-encoding: chunked") != std::string::npos) {
+                    throw HttpException("HTTP: chunked odgovor nije podržan", -1);
+                }
+            }
+        }
     }
-    size_t headEnd = out.find("\r\n\r\n");
     if (headEnd == std::string::npos) throw HttpException("HTTP: nepotpun odgovor", -1);
     size_t sp = out.find(' ');
     int status = sp == std::string::npos ? -1 : std::atoi(out.c_str() + sp + 1);
     if (status != 200) throw HttpException("HTTP " + std::to_string(status) + " za " + path, status);
-    return out.substr(headEnd + 4);
+    std::string body = out.substr(headEnd + 4);
+    // Telo mora imati tačno Content-Length bajtova (nepotpun odgovor se ne sme parsirati).
+    if (expected >= 0 && expected != static_cast<long long>(body.size())) {
+        throw HttpException("HTTP: nepotpun odgovor (" + std::to_string(body.size()) + " od " + std::to_string(expected)
+                            + " bajtova)", -1);
+    }
+    return body;
 }
 
 } // namespace m11

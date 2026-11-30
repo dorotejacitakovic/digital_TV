@@ -20,6 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import m11.core.api.Ack;
 import m11.core.api.IptvApi;
@@ -53,6 +55,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private static final long NOTICE_MS = 3_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** TIF-02 upis u TV Provider: jedna nit, redom – kanali uvek pre programa (oba ulaza, bez trke). */
+    private final ExecutorService provider = Executors.newSingleThreadExecutor(r -> new Thread(r, "m11-provider"));
     private Middleware mw;
     private TvView tv;
     private TextView osd, info, tech, notice, digits;
@@ -133,6 +137,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         if (qualityDialog != null) qualityDialog.dismiss();
         main.removeCallbacksAndMessages(null);
         mw.api.unsubscribe(this);
+        provider.shutdown(); // započeti upis u TV Provider se završava, novi se ne prihvataju
         tv.reset();
         super.onDestroy();
     }
@@ -141,7 +146,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
     @Override
     public void servicesChanged(List<Service> services) {
-        new Thread(() -> {
+        runProvider(() -> {
             mw.provider.syncChannels(services); // TIF-02
             main.post(() -> {
                 if (browser != null) browser.refresh(true);
@@ -150,7 +155,16 @@ public final class LiveTvActivity extends Activity implements IptvListener {
                     tuneService(services.get(0).id); // FR-006.02: najmanji broj
                 }
             });
-        }, "m11-provider").start();
+        });
+    }
+
+    /** Upis u TV Provider u niti „m11-provider“; posle onDestroy se novi upis tiho preskače. */
+    private void runProvider(Runnable task) {
+        try {
+            provider.execute(task);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // aktivnost je zatvorena
+        }
     }
 
     @Override
@@ -162,13 +176,13 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         long now = System.currentTimeMillis();
         if (now - lastProgramSync < 60_000) return;
         lastProgramSync = now;
-        new Thread(() -> {
+        runProvider(() -> { // posle upisa kanala (ista nit, redom), da programi imaju svoj kanal
             Map<String, List<EpgEvent>> m = new HashMap<>();
             for (Service s : mw.api.getServices()) {
                 m.put(s.id, new ArrayList<>(mw.api.getEpg(s.id, now - 3_600_000L, now + 24 * 3_600_000L)));
             }
             mw.provider.syncPrograms(m); // FR-048.04
-        }, "m11-programs").start();
+        });
     }
 
     @Override
