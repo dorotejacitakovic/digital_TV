@@ -2,9 +2,14 @@ package rs.m11.iptv;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.media.tv.TvContract;
 
 import androidx.media3.common.util.UnstableApi;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 import m11.core.api.Iptv;
 import m11.core.api.IptvApi;
@@ -13,6 +18,7 @@ import m11.core.platform.Diag;
 import rs.m11.iptv.platform.AndroidDiag;
 import rs.m11.iptv.player.ExoPlayerAdapter;
 import rs.m11.iptv.tif.M11TvInputService;
+import rs.m11.iptv.tif.NativeTvInputService;
 import rs.m11.iptv.tif.TvProviderSync;
 
 /**
@@ -23,8 +29,14 @@ import rs.m11.iptv.tif.TvProviderSync;
  */
 @UnstableApi
 public final class Middleware {
-    private static Middleware instance;
+    /** Koji middleware stoji iza TV ulaza: Java (modul :core) ili nativni (C++, modul :native). */
+    public enum Kind { JAVA, NATIVE }
 
+    /** Meta-data ikonice (activity-alias) koja bira nativni middleware: m11.middleware = native. */
+    private static final String META_MIDDLEWARE = "m11.middleware";
+    private static final Map<Kind, Middleware> instances = new EnumMap<>(Kind.class);
+
+    public final Kind kind;
     public final Diag diag = new AndroidDiag();
     public final M11Config config = new M11Config();
     public final ExoPlayerAdapter player;
@@ -32,18 +44,43 @@ public final class Middleware {
     public final String inputId;
     public final TvProviderSync provider;
 
-    private Middleware(Context context) {
+    private Middleware(Context context, Kind kind) {
+        this.kind = kind;
         Context app = context.getApplicationContext();
         config.restBaseUrl = BuildConfig.REST_BASE_URL;
         player = new ExoPlayerAdapter(app, diag);
+        // NATIVE: privremeno druga instanca Java middleware-a; kad nativni API bude gotov, ovde dolazi on.
         api = new IptvApi(config, player, diag);
-        inputId = TvContract.buildInputId(new ComponentName(app, M11TvInputService.class));
+        inputId = TvContract.buildInputId(new ComponentName(app,
+                kind == Kind.NATIVE ? NativeTvInputService.class : M11TvInputService.class));
         provider = new TvProviderSync(app, inputId, diag);
-        diag.i("APP", "middleware spreman; REST " + config.restBaseUrl + ", TV ulaz " + inputId);
+        diag.i("APP", "middleware spreman" + (kind == Kind.NATIVE ? " (C++ ulaz)" : "") + "; REST "
+                + config.restBaseUrl + ", TV ulaz " + inputId);
     }
 
-    public static synchronized Middleware get(Context context) {
-        if (instance == null) instance = new Middleware(context);
-        return instance;
+    /** Java middleware (prvi TV ulaz). */
+    public static Middleware get(Context context) {
+        return get(context, Kind.JAVA);
+    }
+
+    public static synchronized Middleware get(Context context, Kind kind) {
+        Middleware m = instances.get(kind);
+        if (m == null) {
+            m = new Middleware(context, kind);
+            instances.put(kind, m);
+        }
+        return m;
+    }
+
+    /** Middleware koji bira ikonica (komponenta) kojom je aktivnost pokrenuta. */
+    public static Kind kindOf(Context context, ComponentName component) {
+        if (component == null) return Kind.JAVA;
+        try {
+            ActivityInfo ai = context.getPackageManager().getActivityInfo(component, PackageManager.GET_META_DATA);
+            if (ai.metaData != null && "native".equals(ai.metaData.getString(META_MIDDLEWARE))) return Kind.NATIVE;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // nepoznata komponenta – Java ulaz
+        }
+        return Kind.JAVA;
     }
 }

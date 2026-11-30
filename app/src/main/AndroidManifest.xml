@@ -36,11 +36,43 @@
             </intent-filter>
         </activity>
 
+        <!-- Druga ikonica „M11 IPTV (C++)“: ista aktivnost, iza nje nativni middleware (m11.middleware = native) -->
+        <activity-alias
+            android:name=".ui.LiveTvNativeActivity"
+            android:banner="@drawable/banner_native"
+            android:exported="true"
+            android:icon="@drawable/banner_native"
+            android:label="@string/app_name_native"
+            android:targetActivity=".ui.LiveTvActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="m11.middleware"
+                android:value="native" />
+        </activity-alias>
+
         <!-- TIF-01: sopstveni TV ulaz (FR-047.01) -->
         <service
             android:name=".tif.M11TvInputService"
             android:exported="true"
             android:label="@string/input_label"
+            android:permission="android.permission.BIND_TV_INPUT">
+            <intent-filter>
+                <action android:name="android.media.tv.TvInputService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.media.tv.input"
+                android:resource="@xml/tv_input" />
+        </service>
+
+        <!-- Drugi TV ulaz: ista TIF sesija, nativni middleware (C++) -->
+        <service
+            android:name=".tif.NativeTvInputService"
+            android:exported="true"
+            android:label="@string/input_label_native"
             android:permission="android.permission.BIND_TV_INPUT">
             <intent-filter>
                 <action android:name="android.media.tv.TvInputService" />

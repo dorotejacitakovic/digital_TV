@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Baner ikonice „M11 IPTV (C++)“ za Android TV launcher (320×180 dp); zelen, da se razlikuje od Java ulaza -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="0" android:startColor="#1E9E5A" android:endColor="#0B4A2A" />
+            <size android:width="320dp" android:height="180dp" />
+        </shape>
+    </item>
+    <item android:left="24dp" android:top="70dp" android:right="24dp" android:bottom="70dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#F2C94C" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+</layer-list>

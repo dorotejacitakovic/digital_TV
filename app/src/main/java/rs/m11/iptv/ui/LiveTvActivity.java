@@ -2,6 +2,7 @@ package rs.m11.iptv.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.media.tv.TvView;
 import android.os.Bundle;
 import android.os.Handler;
@@ -78,7 +79,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         tech = findViewById(R.id.tech);
         notice = findViewById(R.id.notice);
         digits = findViewById(R.id.digits);
-        mw = Middleware.get(this);
+        mw = Middleware.get(this, Middleware.kindOf(this, getIntent().getComponent()));
         tv.setCallback(new TvView.TvInputCallback() {
             @Override
             public void onConnectionFailed(String inputId) {
@@ -104,6 +105,16 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             mw.api.initialize();
         } else if (!mw.api.getServices().isEmpty()) {
             servicesChanged(mw.api.getServices());
+        }
+    }
+
+    /** Obe ikonice (Java i C++) otvaraju ovu aktivnost (singleTask); ikonica drugog ulaza je pokreće iznova. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (Middleware.kindOf(this, intent.getComponent()) != mw.kind) {
+            tv.reset(); // stari ulaz oslobađa plejer i dekoder pre nego što novi krene
+            startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         }
     }
 

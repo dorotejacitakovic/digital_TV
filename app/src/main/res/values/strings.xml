@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">M11 IPTV</string>
     <string name="input_label">M11 IPTV (RTP/MPEG-TS)</string>
+    <string name="app_name_native">M11 IPTV (C++)</string>
+    <string name="input_label_native">M11 IPTV C++ (RTP/MPEG-TS)</string>
 </resources>
