@@ -1,0 +1,32 @@
+// Nativni DTV middleware (C++17, NDK) za drugi TV ulaz „M11 TV (C++)“. Java facade (m11.nativecore) poziva
+// biblioteku libm11native.so kroz JNI. Java middleware iz modula :core ostaje nepromenjen i radi paralelno.
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace = 'm11.nativecore'
+    compileSdk = 36
+    // Iste verzije za ceo tim: NDK i CMake iz SDK Manager-a (SDK Tools).
+    ndkVersion = '30.0.16248370'
+
+    defaultConfig {
+        minSdk = 26
+        ndk {
+            // x86_64 = Android TV emulator; arm64-v8a = pravi uređaj
+            abiFilters 'x86_64', 'arm64-v8a'
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file('src/main/cpp/CMakeLists.txt')
+            version = '4.1.2'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

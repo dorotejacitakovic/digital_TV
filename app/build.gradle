@@ -1,7 +1,7 @@
 // Android TV klijent M11: Application (MVC) + TIF (TIF-01/02) + Android adapteri (MW-10 Playback Adapter, MW-13).
 // DTV logika je u modulu :core (čista Java), pa je ovde samo integracija sa platformom (TR-002, TR-003).
 plugins {
-    id 'com.android.application' version '9.4.1'
+    id 'com.android.application' // verzija AGP-a je u korenskom build.gradle
 }
 
 android {
@@ -34,5 +34,6 @@ android {
 
 dependencies {
     implementation project(':core')
+    implementation project(':native') // nativni middleware (C++), drugi TV ulaz
     implementation 'androidx.media3:media3-exoplayer:1.11.1'
 }

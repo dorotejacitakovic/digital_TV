@@ -45,3 +45,7 @@ if (sdkDir == null) {
 if (sdkDir != null && file('app').exists()) {
     include 'app'
 }
+// native – nativni DTV middleware (C++17, NDK) za drugi TV ulaz; i on zahteva Android SDK.
+if (sdkDir != null && file('native').exists()) {
+    include 'native'
+}
