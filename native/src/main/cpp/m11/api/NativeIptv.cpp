@@ -654,7 +654,8 @@ void NativeIptv::onReadExpired(int64_t token) {
             Done d = std::move(pendingFirstFrame_);
             pendingFirstFrame_ = nullptr;
             PlaybackMode m = modeAfterFirstFrame_.value_or(PlaybackMode::Delayed);
-            if (!preparePlayback(oldest, true, m, d) && d) d(false, "nema dostupnog sadržaja");
+            int64_t pos = m == PlaybackMode::Live ? buffer_.newestPlayable() : oldest; // LIVE ostaje LIVE (kao Java)
+            if (!preparePlayback(pos, true, m, d) && d) d(false, "nema dostupnog sadržaja");
             return;
         }
         diag_.w(kPlay, "pozicija čitanja prepisana – nastavak od najstarijeg dela");
