@@ -78,6 +78,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private ImageView volumeIcon;
     private TextView volumeValue, digitsNumber, digitsName, noticeIcon, noticeText;
     private TechPanel techPanel;
+    /** Logo kanala gore desno, iznad oznake LIVE / ODLOŽENO. */
+    private ChannelLogo channelLogo;
     /** Do kada se (uptime ms) prikazuje oznaka ulaza posle prelaska, odnosno kratka potvrda (kvalitet, Go LIVE). */
     private long inputUntil, flashUntil;
     private static final long INPUT_MS = 4_000;
@@ -209,6 +211,12 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         statusPosition = findViewById(R.id.status_position);
         statusInput = findViewById(R.id.status_input);
         statusQuality = findViewById(R.id.status_quality);
+        channelLogo = new ChannelLogo(this);
+        android.widget.LinearLayout.LayoutParams logoLp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        logoLp.gravity = Gravity.END;
+        logoLp.bottomMargin = Ui.dp(this, 8);
+        ((ViewGroup) statusCard).addView(channelLogo, 0, logoLp);
+        channelLogo.setVisibility(View.GONE);
         infoNumber = findViewById(R.id.info_number);
         // broj kanala na roze ombre pločici (kao logo kanala pri promeni kanala)
         infoNumber.setBackground(Ui.gradient(Ui.ACCENT, Ui.ACCENT_DEEP, Ui.dp(this, 24), false));
@@ -346,7 +354,9 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             }
             renderOsd(s);
             // FR-012.01: info dijalog posle uspešne aktivacije servisa
-            if (s.serviceId != null && s.videoAvailable && !s.serviceId.equals(infoServiceShown)) {
+            // (stari status prethodnog kanala ne sme da prepiše info traku kanala na koji se prelazi)
+            if (s.serviceId != null && s.videoAvailable && !s.serviceId.equals(infoServiceShown)
+                    && (lastRequested == null || s.serviceId.equals(lastRequested))) {
                 infoServiceShown = s.serviceId;
                 renderInfo(s.serviceId);
             }
@@ -431,6 +441,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private void renderStartup() {
         boolean showInput = android.os.SystemClock.uptimeMillis() < inputUntil;
         Ui.pill(statusMode, "Učitavam kanale…", Ui.PAUSED);
+        channelLogo.setVisibility(View.GONE);
         statusMode.setVisibility(View.VISIBLE);
         statusPosition.setVisibility(View.GONE);
         statusQuality.setVisibility(View.GONE);
@@ -479,6 +490,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         }
         statusPosition.setText(position);
         statusPosition.setVisibility(position.isEmpty() ? View.GONE : View.VISIBLE);
+        // pri promeni kanala logo odmah pokazuje kanal na koji se prelazi
+        showLogo(lastRequested != null ? lastRequested : s.serviceId);
 
         boolean qualityLine = s.pendingQuality != null || flash;
         if (qualityLine) {
@@ -495,6 +508,17 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         statusMode.setVisibility(important || flash || showInput ? View.VISIBLE : View.GONE);
         frameStatus(showInput || qualityLine);
         statusCard.setVisibility(important || qualityLine || flash || showInput ? View.VISIBLE : View.GONE);
+    }
+
+    /** Logo kanala gore desno; sakriven dok kanal nije poznat. */
+    private void showLogo(String serviceId) {
+        Service svc = find(serviceId);
+        if (svc == null) {
+            channelLogo.setVisibility(View.GONE);
+            return;
+        }
+        channelLogo.setChannel(svc.id, Ui.channelName(svc.name));
+        channelLogo.setVisibility(View.VISIBLE);
     }
 
     /**
@@ -520,7 +544,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         infoNumber.setText(Integer.toString(svc.number));
         infoName.setText(Ui.channelName(svc.name));
         infoClock.setText(hm.format(new Date(now)));
-        if (status != null && status.playingQuality != null) {
+        // kvalitet samo za kanal koji se već gleda (dok se kanal menja, kvalitet starog kanala se ne prikazuje)
+        if (status != null && status.playingQuality != null && serviceId.equals(status.serviceId) && !status.tuning) {
             infoQuality.setVisibility(View.VISIBLE);
             Ui.pill(infoQuality, Ui.qualityTag(status.playingQuality) + " · " + status.playingQuality, Ui.NEUTRAL);
         } else {
@@ -719,6 +744,11 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         lastRequested = serviceId;
         tv.setVisibility(View.VISIBLE);
         infoServiceShown = null;
+        // Dok se kanal menja odmah se vide logo, broj i naziv kanala i emisija koja se emituje; info traka se
+        // ponovo prikaže (i produži) kad stigne slika novog kanala.
+        showLogo(serviceId);
+        statusCard.setVisibility(View.VISIBLE);
+        renderInfo(serviceId);
         tv.tune(mw.inputId, mw.provider.channelUri(serviceId));
     }
 

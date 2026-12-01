@@ -39,6 +39,11 @@ public final class Channel {
         this.image = image;
     }
 
+    /** Isti kanal sa drugim nazivom (naziv iz EPG kataloga). */
+    public Channel withName(String newName) {
+        return new Channel(id, number, newName, programNumber, files, durationSec, showTitle, showDescription, image);
+    }
+
     /** Naziv fajla (relativno prema media folderu) za dati kvalitet. */
     public String file(Quality q) {
         return files.get(q);

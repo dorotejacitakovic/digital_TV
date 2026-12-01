@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import m11.server.common.Channel;
 import m11.server.common.ChannelCatalog;
+import m11.server.common.EpgCatalog;
 import m11.server.common.Json;
 import m11.server.common.Log;
 import m11.server.common.Quality;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,7 +32,8 @@ import java.util.concurrent.Executors;
  * GET /api/services                       lista servisa sa lokatorima po kvalitetu
  * GET /api/services/{id}                  jedan servis (404 ako ne postoji)
  * GET /api/epg?from=ISO&amp;to=ISO[&amp;serviceId=ch1]   emisije u intervalu (podrazumevano: od sada −1 h do +24 h)
- * GET /images/{fajl}                     slika emisije (JPEG; adresa stiže u polju "image" emisije)
+ * GET /images/{fajl}                     slika emisije (JPEG; adresa stiže u polju "image" emisije) – iz media/
+ *                                         (video kanala) ili epg/slike (dodatne emisije iz EPG kataloga)
  * GET /api/health                         provera dostupnosti
  * GET /admin/fail?seconds=N               simulira nedostupnost REST-a (503) N sekundi – za FR-043
  * </pre>
@@ -38,6 +41,8 @@ import java.util.concurrent.Executors;
 public final class RestServer {
     private static final String TAG = "REST";
     private final ChannelCatalog catalog;
+    /** Dodatne emisije u vodiču (posle emisije koju kanal emituje). */
+    private final EpgCatalog epgCatalog;
     private final int port;
     private final String rtspBase;
     /** Početak simuliranog programa – isti kao kod RTSP servera, da se emisije iz videa poklope sa slikom. */
@@ -51,7 +56,12 @@ public final class RestServer {
     }
 
     public RestServer(ChannelCatalog catalog, int port, String rtspBase, long epochMs) {
+        this(catalog, port, rtspBase, epochMs, EpgCatalog.empty());
+    }
+
+    public RestServer(ChannelCatalog catalog, int port, String rtspBase, long epochMs, EpgCatalog epgCatalog) {
         this.catalog = catalog;
+        this.epgCatalog = epgCatalog;
         this.port = port;
         this.rtspBase = rtspBase;
         this.epochMs = epochMs;
@@ -130,6 +140,9 @@ public final class RestServer {
             send(ex, 400, "{\"error\":\"BAD_REQUEST\",\"message\":\"Neispravan interval\"}");
             return;
         }
+        // Sadašnji trenutak klijenta: aplikacija traži EPG od (sada − 1 h), pa se tekuća emisija računa po satu
+        // klijenta – i kad se sat emulatora razlikuje od sata servera, video emisija je u vodiču tekuća.
+        Instant clientNow = q.containsKey("from") ? from.plus(Duration.ofHours(1)) : now;
         String only = q.get("serviceId");
         // Apsolutna adresa slike, onakva kakvom klijent vidi ovaj server (npr. http://10.0.2.2:8080 iz emulatora).
         String host = ex.getRequestHeaders().getFirst("Host");
@@ -138,7 +151,8 @@ public final class RestServer {
         for (Channel c : catalog.channels()) {
             if (only != null && !only.equals(c.id)) continue;
             List<EpgGenerator.Event> events = c.showTitle != null
-                    ? EpgGenerator.showEvents(c, catalog.durationSecOf(c) * 1000L, epochMs, from, to)
+                    ? EpgGenerator.scheduleEvents(c, catalog.durationSecOf(c) * 1000L, epochMs,
+                            epgCatalog.showsOf(c.id), from, to, clientNow)
                     : EpgGenerator.events(c, from, to);
             for (EpgGenerator.Event e : events) {
                 j.beginObject()
@@ -148,7 +162,7 @@ public final class RestServer {
                         .field("start", e.start.toString())
                         .field("end", e.end.toString());
                 if (e.description != null) j.field("description", e.description);
-                if (e.image != null) j.field("image", imageBase + e.image);
+                if (e.image != null) j.field("image", imageBase + URLEncoder.encode(e.image, StandardCharsets.UTF_8).replace("+", "%20"));
                 j.endObject();
             }
         }
@@ -163,6 +177,7 @@ public final class RestServer {
         for (Channel c : catalog.channels()) {
             if (name.equals(c.image)) file = catalog.mediaDir.resolve(c.image);
         }
+        if (file == null && epgCatalog.hasImage(name)) file = epgCatalog.imageDir.resolve(name);
         if (file == null || !Files.isRegularFile(file)) {
             send(ex, 404, "{\"error\":\"NOT_FOUND\",\"message\":\"Nepoznata slika\"}");
             return;

@@ -71,7 +71,9 @@ public final class IptvApi implements Iptv {
     private long pendingId = -1;
     private Command pendingCmd;
     private final Set<Notice> activeNotices = EnumSet.noneOf(Notice.class);
-    private Scheduler.Cancellable tick, epgTimer, catalogRetry;
+    private Scheduler.Cancellable tick, epgTimer, epgReload, catalogRetry;
+    /** Posle kraja emisije EPG se ponovo učitava (server tada daje novi raspored kanala) – uz malu rezervu za razliku satova. */
+    static final long EPG_RELOAD_AFTER_CHANGE_MS = 1500;
 
     /** Produkciona konfiguracija: HTTP preko HttpURLConnection, RTSP rute preko {@link MediaRoute}. */
     public IptvApi(M11Config cfg, PlayerPort player, Diag diag) {
@@ -275,6 +277,7 @@ public final class IptvApi implements Iptv {
             state = State.RELEASING;
             if (tick != null) tick.cancel();
             if (epgTimer != null) epgTimer.cancel();
+            if (epgReload != null) epgReload.cancel();
             if (catalogRetry != null) catalogRetry.cancel();
             session.release(); // pending tune/kvalitet dobijaju CANCELLED
             streamInfo.clear();
@@ -344,7 +347,10 @@ public final class IptvApi implements Iptv {
         });
     }
 
-    /** FR-022.03: vremenski događaj na kraju tekuće emisije → ponovo now/next. */
+    /**
+     * FR-022.03: vremenski događaj na kraju tekuće emisije → ponovo now/next, a malo zatim i novo učitavanje EPG-a
+     * (kanal emituje isti video u krug, pa server posle kraja emisije šalje novi raspored sa njom kao tekućom).
+     */
     private void scheduleEpgChange() {
         if (epgTimer != null) epgTimer.cancel();
         long now = clock.nowUtcMs();
@@ -353,6 +359,10 @@ public final class IptvApi implements Iptv {
         epgTimer = mw.schedule(() -> {
             for (IptvListener l : listeners) l.epgChanged();
             scheduleEpgChange();
+            if (epgReload != null) epgReload.cancel();
+            epgReload = mw.schedule(() -> {
+                if (state == State.READY || state == State.OPERATION_PENDING) refreshEpgInternal(nextRequestId++);
+            }, EPG_RELOAD_AFTER_CHANGE_MS);
         }, Math.max(100, t - now + 50));
     }
 

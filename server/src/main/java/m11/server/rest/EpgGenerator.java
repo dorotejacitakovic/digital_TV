@@ -1,6 +1,7 @@
 package m11.server.rest;
 
 import m11.server.common.Channel;
+import m11.server.common.EpgCatalog;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,9 +12,9 @@ import java.util.List;
 /**
  * Deterministički programski raspored (HLR-005, FR-005.01–05).
  *
- * <p>Kanal napravljen iz stvarnog videa ({@link Channel#showTitle} != null) ima jednu emisiju – svoj video – koja
- * se ponavlja od početka simuliranog programa (epoch) sa trajanjem petlje kanala, pa se u vodiču poklapa sa onim
- * što RTSP server zaista emituje. Emisija nosi i sliku.
+ * <p>Kanal napravljen iz stvarnog videa ({@link Channel#showTitle} != null) emituje jednu emisiju – svoj video – u
+ * krug. U vodiču se ona prikazuje jednom, kao tekuća, a posle nje slede dodatne emisije iz EPG kataloga
+ * ({@link #scheduleEvents}). Emisije nose i sliku.
  *
  * <p>Sintetički kanali: ciklus izmišljenih emisija se ponavlja od ponoći (Europe/Belgrade) pre dva dana. Sve emisije
  * imaju opis, a kanal 3 ima rupu u rasporedu („Nema podataka o programu“) – da bi se te grane mogle demonstrirati.
@@ -89,6 +90,44 @@ public final class EpgGenerator {
             out.add(new Event(c.id + "-" + start, c.id, c.showTitle, Instant.ofEpochMilli(start), Instant.ofEpochMilli(end),
                     c.showDescription, c.image));
         }
+        return out;
+    }
+
+    /** Ciljano trajanje bloka u kome se video kanala prikazuje kao jedna emisija. */
+    static final long SHOW_BLOCK_TARGET_MS = 30 * 60_000L;
+
+    /** Trajanje bloka: ceo broj petlji videa, što bliže {@link #SHOW_BLOCK_TARGET_MS} (najmanje jedna petlja). */
+    public static long showBlockMs(long loopMs) {
+        return loopMs * Math.max(1, Math.round((double) SHOW_BLOCK_TARGET_MS / loopMs));
+    }
+
+    /**
+     * Vodič kanala iz videa sa dodatnim emisijama iz EPG kataloga (FR-005): emisija koju kanal zaista emituje
+     * prikazuje se JEDNOM – kao tekuća, u bloku od ~30 min (ceo broj petlji videa, poravnat sa petljom RTSP servera)
+     * koji sadrži trenutak {@code now} – a odmah posle nje dodatne emisije redom, svaka jednom.
+     *
+     * <p>Kad blok istekne, sledeći zahtev dobija novi blok (video se i dalje emituje), pa klijent osvežava EPG na
+     * kraju tekuće emisije. Ako traženi interval ne sadrži {@code now}, raspored se računa za najbliži trenutak u
+     * intervalu.
+     */
+    public static List<Event> scheduleEvents(Channel c, long loopMs, long epochMs, List<EpgCatalog.Show> extras,
+                                             Instant from, Instant to, Instant now) {
+        long ref = Math.max(from.toEpochMilli(), Math.min(now.toEpochMilli(), to.toEpochMilli() - 1));
+        long block = showBlockMs(loopMs);
+        long start = epochMs + Math.floorDiv(ref - epochMs, block) * block;
+        List<Event> all = new ArrayList<>();
+        all.add(new Event(c.id + "-" + start, c.id, c.showTitle, Instant.ofEpochMilli(start),
+                Instant.ofEpochMilli(start + block), c.showDescription, c.image));
+        long t = start + block;
+        int n = 2;
+        for (EpgCatalog.Show s : extras) {
+            long end = t + s.minutes * 60_000L;
+            all.add(new Event(c.id + "-" + start + "-" + n++, c.id, s.title, Instant.ofEpochMilli(t),
+                    Instant.ofEpochMilli(end), s.description, s.image));
+            t = end;
+        }
+        List<Event> out = new ArrayList<>();
+        for (Event e : all) if (e.end.isAfter(from) && e.start.isBefore(to)) out.add(e);
         return out;
     }
 

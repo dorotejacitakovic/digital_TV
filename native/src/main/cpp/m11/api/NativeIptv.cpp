@@ -202,7 +202,10 @@ void NativeIptv::refreshEpgInternal(int64_t id) {
     });
 }
 
-/** FR-022.03: vremenski događaj na kraju tekuće emisije → aplikacija ponovo traži now/next. */
+/**
+ * FR-022.03: vremenski događaj na kraju tekuće emisije → aplikacija ponovo traži now/next, a malo zatim se EPG
+ * ponovo učitava (kanal emituje isti video u krug, pa server posle kraja emisije šalje novi raspored).
+ */
 void NativeIptv::scheduleEpgChange() {
     loop_.cancel(epgTimer_);
     epgTimer_ = 0;
@@ -212,6 +215,11 @@ void NativeIptv::scheduleEpgChange() {
     epgTimer_ = loop_.schedule([this] {
         listener_.onEpgChanged();
         scheduleEpgChange();
+        loop_.cancel(epgReload_);
+        epgReload_ = loop_.schedule([this] {
+            epgReload_ = 0;
+            if (state_ == ApiState::Ready || state_ == ApiState::OperationPending) refreshEpgInternal(nextRequestId_++);
+        }, kEpgReloadAfterChangeMs);
     }, std::max<int64_t>(100, t - now + 50));
 }
 
@@ -1005,7 +1013,8 @@ Ack NativeIptv::release() {
             loop_.cancel(tick_);
             loop_.cancel(catalogRetry_);
             loop_.cancel(epgTimer_);
-            tick_ = catalogRetry_ = epgTimer_ = 0;
+            loop_.cancel(epgReload_);
+            tick_ = catalogRetry_ = epgTimer_ = epgReload_ = 0;
             cancelQualitySwitch(ErrorCode::Cancelled);
             cancelTune(ErrorCode::Cancelled);
             stopRecovery();

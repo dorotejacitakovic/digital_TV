@@ -242,7 +242,9 @@ private:
     int64_t pendingId_ = -1;
     std::optional<Command> pendingCmd_;
     std::set<Notice> activeNotices_;
-    uint64_t tick_ = 0, catalogRetry_ = 0, epgTimer_ = 0;
+    uint64_t tick_ = 0, catalogRetry_ = 0, epgTimer_ = 0, epgReload_ = 0;
+    /** Posle kraja emisije EPG se ponovo učitava (server tada daje novi raspored) – isto kao Java IptvApi. */
+    static constexpr int64_t kEpgReloadAfterChangeMs = 1500;
 
     int64_t nextRouteId_ = 1;
     int64_t sessionId_ = 0;
