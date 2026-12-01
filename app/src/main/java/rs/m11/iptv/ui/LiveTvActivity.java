@@ -36,7 +36,6 @@ import m11.core.model.PlaybackMode;
 import m11.core.model.PlaybackStatus;
 import m11.core.model.Service;
 import m11.core.model.StreamInfo;
-import m11.core.ts.PmtTable;
 import rs.m11.iptv.Middleware;
 import rs.m11.iptv.R;
 import rs.m11.iptv.platform.AudioTest;
@@ -68,7 +67,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private View infoProgressRow;
     private ProgressLine infoProgress;
     private ImageView volumeIcon;
-    private TextView volumeValue, techBody, digitsNumber, digitsName, noticeIcon, noticeText;
+    private TextView volumeValue, digitsNumber, digitsName, noticeIcon, noticeText;
+    private TechPanel techPanel;
     /** Do kada se (uptime ms) prikazuje oznaka ulaza posle prelaska, odnosno kratka potvrda (kvalitet, Go LIVE). */
     private long inputUntil, flashUntil;
     private static final long INPUT_MS = 4_000;
@@ -172,7 +172,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         volumeFill = findViewById(R.id.volume_fill);
         volumeFill.setBackground(Ui.gradient(Ui.ACCENT_DEEP, Ui.ACCENT, Ui.dp(this, 3), true)); // roze ombre
         volumeIcon = findViewById(R.id.volume_icon);
-        techBody = findViewById(R.id.tech_body);
+        techPanel = new TechPanel(this);
+        ((FrameLayout) tech).addView(techPanel);
         digitsNumber = findViewById(R.id.digits_number);
         digitsName = findViewById(R.id.digits_name);
         noticeIcon = findViewById(R.id.notice_icon);
@@ -478,35 +479,12 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         main.postDelayed(hideInfo, INFO_MS); // FR-012.09
     }
 
+    /** Tehnički panel (T, FR-041): isti podaci kao ranije, složeni u odeljke (TechPanel). */
     private void renderTech(StreamInfo si) {
-        if (si == null) {
-            techBody.setText("Nema aktivnog toka");
-            return;
-        }
-        StringBuilder b = new StringBuilder();
-        b.append(si.psiStateText()).append('\n');
-        if (si.pat != null) {
-            for (Map.Entry<Integer, Integer> e : si.pat.programs.entrySet()) {
-                b.append(String.format(Locale.ROOT, "PAT: program_number %d → PMT PID 0x%04X%n", e.getKey(), e.getValue()));
-            }
-        }
-        if (si.pmt != null) {
-            b.append(String.format(Locale.ROOT, "PMT: program_number %d, PCR PID 0x%04X%n", si.pmt.programNumber, si.pmt.pcrPid));
-            for (PmtTable.Stream st : si.pmt.streams) {
-                b.append(String.format(Locale.ROOT, "  %-5s PID 0x%04X  stream_type 0x%02X (%s)%n",
-                        st.kind(), st.pid, st.streamType, st.typeName()));
-            }
-        }
-        b.append(String.format(Locale.ROOT, "Katalog: program_number %d%s%n", si.expectedProgramNumber,
-                si.programMismatch ? "  ≠ PMT!" : ""));
-        b.append(String.format(Locale.ROOT, "RTP: %d paketa, izgubljeno %d, %d kb/s%n", si.rtpPackets, si.rtpLost,
-                si.bitrateBps / 1000));
-        b.append(String.format(Locale.ROOT, "Bafer: %.1f / %d s, CRC greške: %d", si.bufferedMs / 1000.0,
-                si.bufferCapacityMs / 1000, si.crcErrors));
-        if (mw.player.isAudioDisabled()) {
-            b.append("\nAudio: isključen – ").append(mw.player.audioDisabledReason());
-        }
-        techBody.setText(b.toString());
+        Service svc = si != null ? find(si.serviceId) : (status != null ? find(status.serviceId) : null);
+        String channel = svc == null ? "" : Ui.channelName(svc.name);
+        techPanel.update(si, channel, mw.inputName(),
+                mw.player.isAudioDisabled() ? mw.player.audioDisabledReason() : null);
     }
 
     private Service find(String id) {

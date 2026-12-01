@@ -270,36 +270,19 @@
             android:src="@drawable/ic_volume" />
     </LinearLayout>
 
-    <!-- Tehnički panel (T): sopstveni PAT/PMT parser, RTP statistika, bafer -->
-    <LinearLayout
+    <!-- Tehnički panel (T): oznake stanja, PSI tabele (sopstveni PAT/PMT parser), tokovi, RTP prijem, bafer.
+         Sadržaj pravi TechPanel. -->
+    <FrameLayout
         android:id="@+id/tech"
-        android:layout_width="wrap_content"
+        android:layout_width="620dp"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="24dp"
+        android:layout_gravity="center"
         android:background="@drawable/bg_card"
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:visibility="gone">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:text="TEHNIČKI PANEL · sopstveni PAT/PMT parser"
-            android:textColor="#F472B6"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/tech_body"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:fontFamily="monospace"
-            android:lineSpacingExtra="2dp"
-            android:textColor="#FAD1E6"
-            android:textSize="14sp" />
-    </LinearLayout>
+        android:paddingStart="20dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="18dp"
+        android:visibility="gone" />
 
     <!-- Unos broja kanala -->
     <LinearLayout
