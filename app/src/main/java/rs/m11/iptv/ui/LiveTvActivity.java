@@ -1,14 +1,17 @@
 package rs.m11.iptv.ui;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.media.tv.TvView;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.media3.common.util.UnstableApi;
@@ -31,7 +34,6 @@ import m11.core.model.Notice;
 import m11.core.model.NowNext;
 import m11.core.model.PlaybackMode;
 import m11.core.model.PlaybackStatus;
-import m11.core.model.Quality;
 import m11.core.model.Service;
 import m11.core.model.StreamInfo;
 import m11.core.ts.PmtTable;
@@ -59,17 +61,36 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private final ExecutorService provider = Executors.newSingleThreadExecutor(r -> new Thread(r, "m11-provider"));
     private Middleware mw;
     private TvView tv;
-    private TextView osd, info, tech, notice, digits;
+    private View info, tech, notice, digits, volumePanel, statusCard, volumeTrack, volumeFill;
+    private TextView statusMode, statusPosition, statusInput, statusQuality;
+    private TextView infoNumber, infoName, infoQuality, infoInput, infoClock, infoNowLabel, infoNowTitle,
+            infoNowStart, infoNowEnd, infoNext, infoStale;
+    private View infoProgressRow;
+    private ProgressLine infoProgress;
+    private ImageView volumeIcon;
+    private TextView volumeValue, techBody, digitsNumber, digitsName, noticeIcon, noticeText;
+    /** Do kada se (uptime ms) prikazuje oznaka ulaza posle prelaska, odnosno kratka potvrda (kvalitet, Go LIVE). */
+    private long inputUntil, flashUntil;
+    private static final long INPUT_MS = 4_000;
+    private static final long FLASH_MS = 3_000;
+    private final Runnable refreshOsd = () -> {
+        if (this.status != null) renderOsd(this.status); else renderStartup();
+    };
     private ProgramBrowser browser;
-    private AlertDialog qualityDialog;
+    private QualityDialog qualityDialog;
     private String lastRequested;
     private boolean firstTuneDone;
     private PlaybackStatus status;
     private String infoServiceShown;
+    /** Emisija prikazana u info traci i njen kanal (za pomeranje kružića dok video teče). */
+    private EpgEvent infoEvent;
+    private String infoEventService;
     private final StringBuilder digitBuffer = new StringBuilder();
     private final Runnable commitDigits = this::commitNumber;
     private final Runnable hideInfo = () -> info.setVisibility(View.GONE);
     private final Runnable hideNotice = () -> notice.setVisibility(View.GONE);
+    private final Runnable hideVolume = () -> volumePanel.setVisibility(View.GONE);
+    private static final long VOLUME_MS = 2_000;
     private Notice persistentNotice;
     private long lastProgramSync;
 
@@ -78,11 +99,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_live_tv);
         tv = findViewById(R.id.tv_view);
-        osd = findViewById(R.id.osd);
-        info = findViewById(R.id.info);
-        tech = findViewById(R.id.tech);
-        notice = findViewById(R.id.notice);
-        digits = findViewById(R.id.digits);
+        bindViews();
         mw = Middleware.get(this, Middleware.kindOf(this, getIntent().getComponent()));
         tv.setCallback(new TvView.TvInputCallback() {
             @Override
@@ -104,12 +121,62 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         mw.api.subscribe(this);
         // t. 21: jačina iz aplikacije ide kroz TvView → TIF sesija → player (sistemska jačina se ne menja).
         mw.api.setVolumeOutput(v -> main.post(() -> tv.setStreamVolume(v)));
-        osd.setText("Ulaz: " + mw.inputName() + "\nUčitavam kanale…");
+        // Oznaka aktivnog ulaza se vidi nekoliko sekundi posle pokretanja / prelaska (N), a uvek u info traci i listi.
+        inputUntil = android.os.SystemClock.uptimeMillis() + INPUT_MS;
+        renderStartup();
+        main.postDelayed(refreshOsd, INPUT_MS + 50);
         if (mw.api.state() == IptvApi.State.NEW) {
             mw.api.initialize();
         } else if (!mw.api.getServices().isEmpty()) {
             servicesChanged(mw.api.getServices());
         }
+    }
+
+    private void bindViews() {
+        info = findViewById(R.id.info);
+        tech = findViewById(R.id.tech);
+        notice = findViewById(R.id.notice);
+        digits = findViewById(R.id.digits);
+        volumePanel = findViewById(R.id.volume_panel);
+        statusCard = findViewById(R.id.status_card);
+        statusMode = findViewById(R.id.status_mode);
+        statusPosition = findViewById(R.id.status_position);
+        statusInput = findViewById(R.id.status_input);
+        statusQuality = findViewById(R.id.status_quality);
+        infoNumber = findViewById(R.id.info_number);
+        // broj kanala na roze ombre pločici (kao logo kanala pri promeni kanala)
+        infoNumber.setBackground(Ui.gradient(Ui.ACCENT, Ui.ACCENT_DEEP, Ui.dp(this, 24), false));
+        infoNumber.setTextSize(42);
+        infoNumber.setGravity(Gravity.CENTER);
+        infoNumber.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        infoNumber.setTextColor(Ui.TEXT);
+        ViewGroup.LayoutParams tileLp = infoNumber.getLayoutParams();
+        tileLp.width = tileLp.height = Ui.dp(this, 88);
+        infoNumber.setLayoutParams(tileLp);
+        infoName = findViewById(R.id.info_name);
+        infoQuality = findViewById(R.id.info_quality);
+        infoInput = findViewById(R.id.info_input);
+        infoClock = findViewById(R.id.info_clock);
+        infoNowLabel = findViewById(R.id.info_now_label);
+        infoNowTitle = findViewById(R.id.info_now_title);
+        infoNowStart = findViewById(R.id.info_now_start);
+        infoNowEnd = findViewById(R.id.info_now_end);
+        infoNext = findViewById(R.id.info_next);
+        infoStale = findViewById(R.id.info_stale);
+        infoProgressRow = findViewById(R.id.info_progress_row);
+        infoProgress = Ui.progress(this);
+        ((FrameLayout) findViewById(R.id.info_progress_slot)).addView(infoProgress,
+                new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        volumeValue = findViewById(R.id.volume_value);
+        volumeTrack = findViewById(R.id.volume_track);
+        volumeFill = findViewById(R.id.volume_fill);
+        volumeFill.setBackground(Ui.gradient(Ui.ACCENT_DEEP, Ui.ACCENT, Ui.dp(this, 3), true)); // roze ombre
+        volumeIcon = findViewById(R.id.volume_icon);
+        techBody = findViewById(R.id.tech_body);
+        digitsNumber = findViewById(R.id.digits_number);
+        digitsName = findViewById(R.id.digits_name);
+        noticeIcon = findViewById(R.id.notice_icon);
+        noticeText = findViewById(R.id.notice_text);
     }
 
     /** Java i C++ ulaz otvaraju ovu aktivnost (singleTask); zahtev za drugi ulaz je pokreće iznova. */
@@ -193,6 +260,13 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         main.post(() -> {
             PlaybackStatus prev = status;
             status = s;
+            // kratka potvrda: završena promena kvaliteta ili povratak u LIVE (Go LIVE)
+            if (prev != null && ((prev.pendingQuality != null && s.pendingQuality == null)
+                    || (prev.mode != null && prev.mode != PlaybackMode.LIVE && s.mode == PlaybackMode.LIVE))) {
+                flashUntil = android.os.SystemClock.uptimeMillis() + FLASH_MS;
+                main.removeCallbacks(refreshOsd);
+                main.postDelayed(refreshOsd, FLASH_MS + 50);
+            }
             renderOsd(s);
             // FR-012.01: info dijalog posle uspešne aktivacije servisa
             if (s.serviceId != null && s.videoAvailable && !s.serviceId.equals(infoServiceShown)) {
@@ -200,6 +274,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
                 renderInfo(s.serviceId);
             }
             if (prev == null || prev.tuning != s.tuning) renderOsd(s);
+            if (prev != null && (prev.volume != s.volume || prev.muted != s.muted)) showVolume(s);
+            if (info.getVisibility() == View.VISIBLE) updateInfoProgress(); // kružić teče sa videom (1 s)
         });
     }
 
@@ -215,7 +291,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         main.post(() -> {
             if (active) {
                 if (n.persistent) persistentNotice = n;
-                showText(n.text, n.persistent);
+                showText(n.text, n.persistent, noticeColor(n));
             } else if (n == persistentNotice) {
                 persistentNotice = null;
                 notice.setVisibility(View.GONE);
@@ -224,53 +300,179 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     }
 
     private void showText(String text, boolean persistent) {
-        notice.setText(text);
+        showText(text, persistent, Ui.ACCENT);
+    }
+
+    /** Trajno obaveštenje (npr. Nema signala) stoji na sredini; kratko se pojavi pri vrhu ekrana. */
+    private void showText(String text, boolean persistent, int color) {
+        noticeText.setText(text);
+        noticeIcon.setText(color == Ui.LIVE ? "!" : color == Ui.DELAYED ? "!" : "i");
+        noticeIcon.setBackground(Ui.rounded(color, Ui.dp(this, 16)));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) notice.getLayoutParams();
+        lp.gravity = persistent ? Gravity.CENTER : Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = persistent ? 0 : Ui.dp(this, 32);
+        notice.setLayoutParams(lp);
         notice.setVisibility(View.VISIBLE);
         main.removeCallbacks(hideNotice);
         if (!persistent) main.postDelayed(hideNotice, NOTICE_MS);
     }
 
-    // ------------------------------------------------------------------ prikaz (View)
-
-    private void renderOsd(PlaybackStatus s) {
-        StringBuilder b = new StringBuilder("Ulaz: ").append(mw.inputName()).append('\n'); // uvek vidljiv aktivni ulaz
-        Service svc = find(s.serviceId);
-        if (svc != null) b.append(svc.number).append("  ").append(svc.name).append('\n');
-        if (s.tuning) {
-            b.append("Menjam kanal…");
-        } else if (s.mode == null) {
-            b.append(s.signalLost ? "Nema signala" : "Čekam sliku…");
-        } else {
-            String mode = s.mode == PlaybackMode.PAUSED ? "❚❚ PAUZA" : s.mode == PlaybackMode.DELAYED ? "▶ ODLOŽENO" : "▶ LIVE";
-            b.append(mode).append("   ").append(s.mode == PlaybackMode.PAUSED || !s.atLive ? s.positionText() : "LIVE");
+    /** Boja obaveštenja: crvena = nema slike/greška, narandžasta = upozorenje, plava = informacija. */
+    private static int noticeColor(Notice n) {
+        switch (n) {
+            case NO_SIGNAL:
+            case SIGNAL_UNAVAILABLE:
+            case CHANNEL_UNAVAILABLE:
+            case QUALITY_CHANGE_FAILED:
+                return Ui.LIVE;
+            case REST_UNAVAILABLE:
+            case EPG_STALE:
+            case PAUSE_POSITION_EXPIRED:
+                return Ui.DELAYED;
+            default:
+                return Ui.ACCENT;
         }
-        b.append('\n').append("Gledate: ").append(s.playingQuality != null ? s.playingQuality : "—");
-        b.append("   Izabran: ").append(s.selectedQuality);
-        if (s.pendingQuality != null) b.append("  → ").append(s.pendingQuality).append(" (u toku)");
-        b.append('\n').append("Zvuk: ").append(s.muted ? "UTIŠANO" : s.volume);
-        osd.setText(b.toString());
     }
 
+    /** Mala uspravna traka jačine uz desnu ivicu, samo kratko posle + / − / M. */
+    private void showVolume(PlaybackStatus s) {
+        int level = s.muted ? 0 : s.volume;
+        volumeValue.setText(Integer.toString(level));
+        volumeValue.setTextColor(s.muted ? Ui.TEXT3 : Ui.TEXT);
+        volumeIcon.setImageResource(s.muted ? R.drawable.ic_volume_off : R.drawable.ic_volume);
+        ViewGroup.LayoutParams lp = volumeFill.getLayoutParams();
+        lp.height = Math.round(volumeTrack.getLayoutParams().height * level / 100f);
+        volumeFill.setLayoutParams(lp);
+        volumePanel.setVisibility(View.VISIBLE);
+        main.removeCallbacks(hideVolume);
+        main.postDelayed(hideVolume, VOLUME_MS);
+    }
+
+    // ------------------------------------------------------------------ prikaz (View)
+
+    /** Pre prvog statusa: samo oznaka ulaza i „Učitavam kanale…“. */
+    private void renderStartup() {
+        boolean showInput = android.os.SystemClock.uptimeMillis() < inputUntil;
+        Ui.pill(statusMode, "Učitavam kanale…", Ui.PAUSED);
+        statusMode.setVisibility(View.VISIBLE);
+        statusPosition.setVisibility(View.GONE);
+        statusQuality.setVisibility(View.GONE);
+        Ui.pill(statusInput, "Ulaz: " + mw.inputName(), Ui.ACCENT);
+        statusInput.setVisibility(showInput ? View.VISIBLE : View.GONE);
+        frameStatus(showInput);
+        statusCard.setVisibility(View.VISIBLE);
+    }
+
+    /** Okvir oko statusa samo kad uz oznaku režima stoji još nešto (ulaz posle prelaska, kvalitet). */
+    private void frameStatus(boolean framed) {
+        if (framed) {
+            statusCard.setBackground(Ui.card(this));
+            int p = Ui.dp(this, 12);
+            statusCard.setPadding(p, Ui.dp(this, 10), p, Ui.dp(this, 10));
+        } else {
+            statusCard.setBackground(null);
+            statusCard.setPadding(0, 0, 0, 0);
+        }
+    }
+
+    /**
+     * Status gore desno: uvek mala oznaka režima (● LIVE, ❚❚ PAUZA, ▶ ODLOŽENO sa zaostatkom, promena kanala,
+     * čekanje slike); promena kvaliteta (i kratka potvrda posle nje) i oznaka ulaza nekoliko sekundi posle prelaska.
+     * Kvalitet, emisija i ulaz su inače u info traci (taster I).
+     */
+    private void renderOsd(PlaybackStatus s) {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean showInput = now < inputUntil;
+        boolean flash = now < flashUntil;
+        String position = "";
+        boolean important = true; // oznaka režima (LIVE / PAUZA / ODLOŽENO) se uvek vidi
+        if (s.tuning) {
+            Ui.pill(statusMode, "Menjam kanal…", Ui.PAUSED);
+        } else if (s.mode == null) {
+            Ui.pill(statusMode, s.signalLost ? "Nema signala" : "Čekam sliku…", s.signalLost ? Ui.LIVE : Ui.PAUSED);
+        } else if (s.mode == PlaybackMode.PAUSED) {
+            Ui.pill(statusMode, "❚❚ PAUZA", Ui.PAUSED);
+            position = s.positionText();
+        } else if (s.mode == PlaybackMode.DELAYED) {
+            Ui.pill(statusMode, "▶ ODLOŽENO", Ui.DELAYED);
+            position = s.positionText();
+        } else {
+            Ui.pill(statusMode, "● LIVE", Ui.LIVE);
+            // u LIVE-u samo oznaka, bez zaostatka (zaostatak se prikazuje u pauzi i odloženom gledanju)
+        }
+        statusPosition.setText(position);
+        statusPosition.setVisibility(position.isEmpty() ? View.GONE : View.VISIBLE);
+
+        boolean qualityLine = s.pendingQuality != null || flash;
+        if (qualityLine) {
+            StringBuilder q = new StringBuilder("Gledate: ").append(s.playingQuality != null ? s.playingQuality : "—")
+                    .append("  ·  Izabran: ").append(s.selectedQuality);
+            if (s.pendingQuality != null) q.append("  → ").append(s.pendingQuality).append(" (u toku)");
+            statusQuality.setText(q.toString());
+            statusQuality.setTextColor(s.pendingQuality != null ? Ui.DELAYED : Ui.TEXT2);
+        }
+        statusQuality.setVisibility(qualityLine ? View.VISIBLE : View.GONE);
+
+        Ui.pill(statusInput, "Ulaz: " + mw.inputName(), Ui.ACCENT);
+        statusInput.setVisibility(showInput ? View.VISIBLE : View.GONE);
+        statusMode.setVisibility(important || flash || showInput ? View.VISIBLE : View.GONE);
+        frameStatus(showInput || qualityLine);
+        statusCard.setVisibility(important || qualityLine || flash || showInput ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Kružić na traci emisije = mesto do kog je slika stigla; pomera se svake sekunde dok je info traka otvorena
+     * (u pauzi i odloženom gledanju zaostaje za sadašnjim trenutkom za zaostatak).
+     */
+    private void updateInfoProgress() {
+        if (infoEvent == null) return;
+        long now = System.currentTimeMillis();
+        long watching = status != null && infoEventService.equals(status.serviceId) && status.mode != null
+                && status.mode != PlaybackMode.LIVE ? now - status.lagMs : now;
+        infoProgress.setProgress(Ui.progressOf(infoEvent, watching));
+        infoClock.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(now)));
+    }
+
+    /** Info traka pri promeni kanala i na taster I (FR-012). */
     private void renderInfo(String serviceId) {
         Service svc = find(serviceId);
         if (svc == null) return;
         NowNext nn = mw.api.getNowNext(serviceId);
         SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.getDefault());
-        StringBuilder b = new StringBuilder();
-        b.append(svc.number).append("  ").append(svc.name);
-        if (status != null && status.playingQuality != null) b.append("      Kvalitet: ").append(status.playingQuality);
-        b.append("      Ulaz: ").append(mw.inputName());
-        b.append('\n');
-        if (nn.now != null) {
-            b.append("Sada: ").append(hm.format(new Date(nn.now.startUtcMs))).append("–")
-                    .append(hm.format(new Date(nn.now.endUtcMs))).append("  ").append(nn.now.title);
+        long now = System.currentTimeMillis();
+        infoNumber.setText(Integer.toString(svc.number));
+        infoName.setText(Ui.channelName(svc.name));
+        infoClock.setText(hm.format(new Date(now)));
+        if (status != null && status.playingQuality != null) {
+            infoQuality.setVisibility(View.VISIBLE);
+            Ui.pill(infoQuality, Ui.qualityTag(status.playingQuality) + " · " + status.playingQuality, Ui.NEUTRAL);
         } else {
-            b.append("Nema podataka o programu");
+            infoQuality.setVisibility(View.GONE);
         }
-        if (nn.next != null) b.append('\n').append("Zatim: ").append(hm.format(new Date(nn.next.startUtcMs)))
-                .append("  ").append(nn.next.title);
-        if (nn.stale) b.append('\n').append("(podaci možda nisu ažurni)");
-        info.setText(b.toString());
+        Ui.pill(infoInput, "Ulaz: " + mw.inputName(), Ui.ACCENT);
+        if (nn.now != null) {
+            Ui.pill(infoNowLabel, "SADA", Ui.LIVE);
+            infoNowLabel.setVisibility(View.VISIBLE);
+            infoNowTitle.setText(nn.now.title);
+            infoNowStart.setText(hm.format(new Date(nn.now.startUtcMs)));
+            infoNowEnd.setText(hm.format(new Date(nn.now.endUtcMs)));
+            infoEvent = nn.now;
+            infoEventService = serviceId;
+            updateInfoProgress();
+            infoProgressRow.setVisibility(View.VISIBLE);
+        } else {
+            infoEvent = null;
+            infoNowLabel.setVisibility(View.GONE);
+            infoNowTitle.setText("Nema podataka o programu");
+            infoProgressRow.setVisibility(View.GONE);
+        }
+        if (nn.next != null) {
+            infoNext.setText("Zatim  " + hm.format(new Date(nn.next.startUtcMs)) + "   " + nn.next.title);
+            infoNext.setVisibility(View.VISIBLE);
+        } else {
+            infoNext.setVisibility(View.GONE);
+        }
+        infoStale.setVisibility(nn.stale ? View.VISIBLE : View.GONE);
         info.setVisibility(View.VISIBLE);
         main.removeCallbacks(hideInfo);
         main.postDelayed(hideInfo, INFO_MS); // FR-012.09
@@ -278,10 +480,10 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
     private void renderTech(StreamInfo si) {
         if (si == null) {
-            tech.setText("Nema aktivnog toka");
+            techBody.setText("Nema aktivnog toka");
             return;
         }
-        StringBuilder b = new StringBuilder("TEHNIČKI PANEL (sopstveni PAT/PMT parser)\n");
+        StringBuilder b = new StringBuilder();
         b.append(si.psiStateText()).append('\n');
         if (si.pat != null) {
             for (Map.Entry<Integer, Integer> e : si.pat.programs.entrySet()) {
@@ -304,7 +506,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         if (mw.player.isAudioDisabled()) {
             b.append("\nAudio: isključen – ").append(mw.player.audioDisabledReason());
         }
-        tech.setText(b.toString());
+        techBody.setText(b.toString());
     }
 
     private Service find(String id) {
@@ -325,7 +527,15 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private boolean handleKey(int code, KeyEvent e) {
         if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) {
             digitBuffer.append((char) ('0' + code - KeyEvent.KEYCODE_0));
-            digits.setText(digitBuffer + "_");
+            digitsNumber.setText(digitBuffer + "_");
+            Service preview = null;
+            try {
+                preview = mw.api.serviceByNumber(Integer.parseInt(digitBuffer.toString()));
+            } catch (NumberFormatException ignored) {
+                // predugačak unos – kanal ne postoji
+            }
+            digitsName.setText(preview != null ? Ui.channelName(preview.name) : "Nepoznat kanal");
+            digitsName.setTextColor(preview != null ? Ui.TEXT2 : Ui.TEXT3);
             digits.setVisibility(View.VISIBLE);
             main.removeCallbacks(commitDigits);
             main.postDelayed(commitDigits, DIGIT_TIMEOUT_MS); // FR-010.03
@@ -457,6 +667,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     }
 
     private void openBrowser(boolean guide) {
+        info.setVisibility(View.GONE); // info traka se ne providi ispod liste
         cancelNumberEntry();
         browser = new ProgramBrowser(this, mw.api, guide, id -> {
             if (status != null && id.equals(status.serviceId) && !status.tuning) renderInfo(id);
@@ -477,26 +688,11 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             showText("Izbor kvaliteta je dostupan tokom gledanja uživo uz aktivan signal.", false);
             return;
         }
-        Quality[] qualities = Quality.values();
-        String[] names = new String[qualities.length];
-        for (int i = 0; i < qualities.length; i++) names[i] = qualities[i].name();
-        int selected = current.selectedQuality == null ? -1 : current.selectedQuality.ordinal();
-        qualityDialog = new AlertDialog.Builder(this)
-                .setTitle("Izbor kvaliteta slike")
-                .setSingleChoiceItems(names, selected, (dialog, index) -> {
-                    dialog.dismiss();
-                    Ack ack = mw.api.setQuality(qualities[index]);
-                    if (!ack.accepted) showText("Promena kvaliteta trenutno nije dostupna.", false);
-                })
-                .setNegativeButton("Otkaži", null)
-                .setOnKeyListener((dialog, code, event) -> {
-                    if (code != KeyEvent.KEYCODE_ESCAPE) return false;
-                    if (event.getAction() == KeyEvent.ACTION_UP) dialog.dismiss();
-                    return true;
-                }).create();
+        qualityDialog = new QualityDialog(this, current, quality -> {
+            Ack ack = mw.api.setQuality(quality);
+            if (!ack.accepted) showText("Promena kvaliteta trenutno nije dostupna.", false);
+        });
         qualityDialog.setOnDismissListener(dialog -> qualityDialog = null);
         qualityDialog.show();
-        qualityDialog.getListView().requestFocus();
-        qualityDialog.getListView().setSelection(Math.max(0, selected));
     }
 }

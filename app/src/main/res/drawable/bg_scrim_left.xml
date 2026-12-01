@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Novi UI: lista kanala i vodič preko slike – levo neprovidno, desno se vidi program -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="0" android:startColor="#F70E0F13" android:centerColor="#E00E0F13" android:endColor="#260E0F13" />
+</shape>
