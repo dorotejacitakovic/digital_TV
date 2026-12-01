@@ -20,6 +20,8 @@ struct EpgEvent {
     int64_t endUtcMs = 0;
     /** Opis; prazan ako ga nema („Opis nije dostupan“). */
     std::optional<std::string> description;
+    /** Adresa slike emisije; prazno ako emisija nema sliku. */
+    std::optional<std::string> image;
 
     bool isOnAir(int64_t utcMs) const { return startUtcMs <= utcMs && utcMs < endUtcMs; }
 };

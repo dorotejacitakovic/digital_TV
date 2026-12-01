@@ -9,9 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Deterministički programski raspored (HLR-005, FR-005.01–05). Za svaki kanal ciklus emisija se ponavlja
- * od ponoći (Europe/Belgrade) pre dva dana. Sve emisije imaju opis,
- * a kanal 3 ima rupu u rasporedu („Nema podataka o programu“) – da bi se te grane mogle demonstrirati.
+ * Deterministički programski raspored (HLR-005, FR-005.01–05).
+ *
+ * <p>Kanal napravljen iz stvarnog videa ({@link Channel#showTitle} != null) ima jednu emisiju – svoj video – koja
+ * se ponavlja od početka simuliranog programa (epoch) sa trajanjem petlje kanala, pa se u vodiču poklapa sa onim
+ * što RTSP server zaista emituje. Emisija nosi i sliku.
+ *
+ * <p>Sintetički kanali: ciklus izmišljenih emisija se ponavlja od ponoći (Europe/Belgrade) pre dva dana. Sve emisije
+ * imaju opis, a kanal 3 ima rupu u rasporedu („Nema podataka o programu“) – da bi se te grane mogle demonstrirati.
  */
 public final class EpgGenerator {
     public static final ZoneId ZONE = ZoneId.of("Europe/Belgrade");
@@ -24,14 +29,21 @@ public final class EpgGenerator {
         public final Instant start;
         public final Instant end;
         public final String description;
+        /** Slika emisije (naziv fajla u media folderu) ili null. */
+        public final String image;
 
         Event(String id, String serviceId, String title, Instant start, Instant end, String description) {
+            this(id, serviceId, title, start, end, description, null);
+        }
+
+        Event(String id, String serviceId, String title, Instant start, Instant end, String description, String image) {
             this.id = id;
             this.serviceId = serviceId;
             this.title = title;
             this.start = start;
             this.end = end;
             this.description = description;
+            this.image = image;
         }
     }
 
@@ -58,6 +70,27 @@ public final class EpgGenerator {
     };
 
     private EpgGenerator() {}
+
+    /** Podrazumevani početak simuliranog programa: ponoć (Europe/Belgrade) pre dva dana. */
+    public static long defaultEpochMs() {
+        return LocalDate.now(ZONE).minusDays(2).atStartOfDay(ZONE).toInstant().toEpochMilli();
+    }
+
+    /**
+     * Emisije kanala iz videa u intervalu [from, to): video traje loopMs i ponavlja se od epochMs,
+     * isto kao petlja RTSP servera (LiveClock).
+     */
+    public static List<Event> showEvents(Channel c, long loopMs, long epochMs, Instant from, Instant to) {
+        List<Event> out = new ArrayList<>();
+        long k = Math.floorDiv(from.toEpochMilli() - epochMs, loopMs);
+        for (long start = epochMs + k * loopMs; start < to.toEpochMilli(); start += loopMs) {
+            long end = start + loopMs;
+            if (end <= from.toEpochMilli()) continue;
+            out.add(new Event(c.id + "-" + start, c.id, c.showTitle, Instant.ofEpochMilli(start), Instant.ofEpochMilli(end),
+                    c.showDescription, c.image));
+        }
+        return out;
+    }
 
     static Object[][] scheduleFor(Channel c) {
         switch (c.number % 3) {

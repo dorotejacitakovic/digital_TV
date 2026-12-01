@@ -9,8 +9,16 @@ public final class EpgEvent {
     public final long endUtcMs;
     /** null ako opis ne postoji („Opis nije dostupan“, t. 12). */
     public final String description;
+    /** Adresa slike emisije (http://…/images/ch1.jpg) ili null ako emisija nema sliku. */
+    public final String imageUrl;
 
     public EpgEvent(String id, String serviceId, String title, long startUtcMs, long endUtcMs, String description) {
+        this(id, serviceId, title, startUtcMs, endUtcMs, description, null);
+    }
+
+    public EpgEvent(String id, String serviceId, String title, long startUtcMs, long endUtcMs, String description,
+                    String imageUrl) {
+        this.imageUrl = imageUrl;
         this.id = id;
         this.serviceId = serviceId;
         this.title = title;

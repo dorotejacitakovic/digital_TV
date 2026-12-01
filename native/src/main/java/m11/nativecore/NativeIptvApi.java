@@ -120,14 +120,14 @@ public final class NativeIptvApi implements Iptv {
         return Collections.unmodifiableList(events(bridge.getEpg(serviceId, fromUtcMs, toUtcMs)));
     }
 
-    /** Object[]{String[] po 4, long[] po 2} iz NativeBridge-a → emisije; id null = nema emisije (null u listi). */
+    /** Object[]{String[] po 5, long[] po 2} iz NativeBridge-a → emisije; id null = nema emisije (null u listi). */
     private static List<EpgEvent> events(Object[] raw) {
         String[] s = (String[]) raw[0];
         long[] t = (long[]) raw[1];
         List<EpgEvent> out = new ArrayList<>(t.length / 2);
         for (int i = 0; i < t.length / 2; i++) {
-            out.add(s[i * 4] == null ? null
-                    : new EpgEvent(s[i * 4], s[i * 4 + 1], s[i * 4 + 2], t[i * 2], t[i * 2 + 1], s[i * 4 + 3]));
+            out.add(s[i * 5] == null ? null
+                    : new EpgEvent(s[i * 5], s[i * 5 + 1], s[i * 5 + 2], t[i * 2], t[i * 2 + 1], s[i * 5 + 3], s[i * 5 + 4]));
         }
         return out;
     }

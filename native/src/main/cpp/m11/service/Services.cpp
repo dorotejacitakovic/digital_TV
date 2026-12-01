@@ -100,6 +100,8 @@ std::vector<EpgEvent> RestClient::fetchEpg(int64_t fromUtcMs, int64_t toUtcMs) {
             e.endUtcMs = parseIsoUtc(m.reqStr("end"));
             const json::Value *d = m.get("description");
             if (d && d->type == json::Value::Type::String) e.description = d->string;
+            const json::Value *img = m.get("image");
+            if (img && img->type == json::Value::Type::String) e.image = img->string;
             out.push_back(std::move(e));
         }
         diag_.i("REST", "EPG: " + std::to_string(out.size()) + " emisija");

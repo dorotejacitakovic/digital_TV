@@ -71,7 +71,7 @@ public final class RestClient {
                 out.add(new EpgEvent(Json.reqStr(m, "id"), Json.reqStr(m, "serviceId"), Json.reqStr(m, "title"),
                         Instant.parse(Json.reqStr(m, "start")).toEpochMilli(),
                         Instant.parse(Json.reqStr(m, "end")).toEpochMilli(),
-                        Json.str(m, "description")));
+                        Json.str(m, "description"), Json.str(m, "image")));
             }
             diag.i(TAG, "EPG: " + out.size() + " emisija");
             return out;

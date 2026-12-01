@@ -48,6 +48,11 @@ public final class ChannelCatalog {
         return mediaDir.resolve(c.file(q));
     }
 
+    /** Trajanje petlje kanala u sekundama (sopstveno trajanje videa ili zajedničko iz kataloga). */
+    public int durationSecOf(Channel c) {
+        return c.durationSec > 0 ? c.durationSec : durationSec;
+    }
+
     public static ChannelCatalog load(Path mediaDir) throws IOException {
         Path f = mediaDir.resolve(FILE_NAME);
         if (!Files.exists(f)) {
@@ -69,11 +74,16 @@ public final class ChannelCatalog {
                 if (file == null) throw new IOException("Kanal " + id + " nema fajl za " + q);
                 files.put(q, file.trim());
             }
+            String dur = p.getProperty(id + ".durationSec");
             list.add(new Channel(id,
                     Integer.parseInt(p.getProperty(id + ".number").trim()),
                     p.getProperty(id + ".name").trim(),
                     Integer.parseInt(p.getProperty(id + ".programNumber").trim()),
-                    files));
+                    files,
+                    dur == null ? 0 : Integer.parseInt(dur.trim()),
+                    trimmed(p.getProperty(id + ".title")),
+                    trimmed(p.getProperty(id + ".description")),
+                    trimmed(p.getProperty(id + ".image"))));
         }
         return new ChannelCatalog(mediaDir, duration, fps, list);
     }
@@ -90,11 +100,21 @@ public final class ChannelCatalog {
             p.setProperty(c.id + ".name", c.name);
             p.setProperty(c.id + ".programNumber", Integer.toString(c.programNumber));
             for (Quality q : Quality.values()) p.setProperty(c.id + "." + q.name(), c.file(q));
+            if (c.durationSec > 0) p.setProperty(c.id + ".durationSec", Integer.toString(c.durationSec));
+            if (c.showTitle != null) p.setProperty(c.id + ".title", c.showTitle);
+            if (c.showDescription != null) p.setProperty(c.id + ".description", c.showDescription);
+            if (c.image != null) p.setProperty(c.id + ".image", c.image);
         }
         p.setProperty("channels", ids.toString());
         Files.createDirectories(mediaDir);
         try (Writer w = Files.newBufferedWriter(mediaDir.resolve(FILE_NAME), StandardCharsets.UTF_8)) {
             p.store(w, "M11 katalog kanala – generisano alatom MediaGenerator");
         }
+    }
+
+    private static String trimmed(String s) {
+        if (s == null) return null;
+        s = s.trim();
+        return s.isEmpty() ? null : s;
     }
 }

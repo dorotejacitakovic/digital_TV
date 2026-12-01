@@ -9,16 +9,21 @@ application {
 
 def mediaDir = rootProject.file('media')
 
-// gradlew :server:generateMedia [-PmediaDuration=600]
+// gradlew :server:generateMedia -PvideoDir=C:/Users/.../Desktop/videi [-Pshows=tools/emisije.properties]  (kanali iz videa)
+// gradlew :server:generateMedia [-PmediaDuration=600]                                                (sintetički mediji)
 tasks.register('generateMedia', JavaExec) {
     group = 'm11'
-    description = 'Generiše test medije (3 kanala × LOW/MEDIUM/HIGH) pomoću FFmpeg-a u folder media/.'
+    description = 'Generiše medije u folder media/: kanale iz stvarnih videa (-PvideoDir) ili sintetičke test medije.'
     classpath = sourceSets.main.runtimeClasspath
     jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
     mainClass = 'm11.server.media.MediaGenerator'
     args '--out', mediaDir.absolutePath, '--duration', (project.findProperty('mediaDuration') ?: '600')
     if (project.hasProperty('ffmpeg')) { args '--ffmpeg', project.property('ffmpeg') }
     if (project.hasProperty('font')) { args '--font', project.property('font') }
+    if (project.hasProperty('videoDir')) {
+        args '--videos', project.property('videoDir'),
+             '--shows', (project.findProperty('shows') ?: rootProject.file('tools/emisije.properties').absolutePath)
+    }
 }
 
 // gradlew :server:verifyMedia

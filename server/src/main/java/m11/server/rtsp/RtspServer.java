@@ -49,6 +49,12 @@ public final class RtspServer {
         }
     }
 
+    /** Sat kanala: zajednički početak programa, a petlja traje koliko i video kanala. */
+    LiveClock clockFor(Channel c) {
+        long ms = catalog.durationSecOf(c) * 1000L;
+        return ms == clock.durationMs ? clock : new LiveClock(clock.epochMs, ms);
+    }
+
     TsFileIndex index(Channel c, Quality q) throws IOException {
         String key = c.id + "/" + q;
         TsFileIndex idx = indexes.get(key);

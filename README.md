@@ -23,7 +23,7 @@ sopstveno parsiranje PAT/PMT tabela, a servisne informacije i EPG sa OTT MW REST
 | Deo | Sadržaj | Status |
 |---|---|---|
 | 0 | Gradle projekat (`core`, `server`, uslovno `app`); Gradle 9.8.2, radi sa Javom 17–25 | ✅ gotovo |
-| 1 | Test mediji: 3 kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
+| 1 | Mediji: 8 kanala iz stvarnih videa (`tools/emisije.properties`) ili 3 sintetička kanala × LOW/MEDIUM/HIGH, GOP 1 s, usklađeni ključni kadrovi, `manifest.txt` | ✅ gotovo, provereno ffprobe-om |
 | 2 | SRV-01 REST (servisi, EPG, simulacija greške) i SRV-02 RTSP/RTP (TCP interleaved + UDP, zajednički LIVE sat, petlja bez skoka PTS-a, simulacija prekida) | ✅ gotovo, 12 serverskih testova |
 | 3 | Jezgro, mediji: RTSP klijent (MW-06), RTP prijem (MW-07), Timeshift bafer (MW-08), PAT/PMT parser (MW-11) | ✅ gotovo, 22 testa (jedinični + integracioni sa serverom); R05 na nivou bafera uspešno |
 | 4 | Jezgro, kontrola: IPTV API (SC-01), Session Manager (SC-02), Playback Controller (SC-03), Service/EPG Manager, REST klijent, Stream Info, arbitraža, reconnect | ✅ gotovo, 13 integracionih testova API-ja nad pravim serverima |
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File tools\run-native-tests.ps1      # C++ t
 
 ```powershell
 .\gradlew.bat :server:test                                              # testovi servera
-powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1       # test mediji (~2 GB, 10–25 min)
+powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1       # kanali iz Desktop\videi (~3,5 GB, 15–30 min)
 powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1        # REST :8080, RTSP :8554
 ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/ch1/high               # provera nezavisnim playerom
 ```

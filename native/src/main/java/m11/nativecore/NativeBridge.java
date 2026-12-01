@@ -94,7 +94,7 @@ public final class NativeBridge {
     public boolean isEpgStale() { return nativeIsEpgStale(handle); }
 
     /**
-     * Emisije servisa u intervalu: Object[]{String[] (id, serviceId, naslov, opis|null – po 4 za svaku emisiju),
+     * Emisije servisa u intervalu: Object[]{String[] (id, serviceId, naslov, opis|null, slika|null – po 5 za svaku emisiju),
      * long[] (početak, kraj – po 2)}.
      */
     public Object[] getEpg(String serviceId, long fromUtcMs, long toUtcMs) {

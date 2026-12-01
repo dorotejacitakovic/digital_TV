@@ -1,4 +1,4 @@
-// REST klijent (MW-04) nad simulacionim serverom: veliki EPG odgovori (~22 KB) moraju stići potpuni za više
+// REST klijent (MW-04) nad simulacionim serverom: veliki EPG odgovori (22 KB – 1 MB) moraju stići potpuni za više
 // vremenskih prozora. Regresija: sa HTTP/1.0 + Connection: close na mreži emulatora gubio se poneki bajt.
 #include "test.h"
 
@@ -13,8 +13,9 @@ using namespace m11test;
 TEST(rest_largeEpgResponsesArriveComplete) {
     std::string h = option("server", "10.0.2.2");
     m11::RestClient rest("http://" + h + ":8080", 4'000, m11::Diag::none());
+    size_t serviceCount = 0;
     try {
-        rest.fetchServices();
+        serviceCount = rest.fetchServices().size();
     } catch (const std::exception &) {
         SKIP("REST server nije dostupan na " + h + ":8080");
     }
@@ -29,6 +30,6 @@ TEST(rest_largeEpgResponsesArriveComplete) {
         }
         std::set<std::string> services;
         for (const auto &e : l) services.insert(e.serviceId);
-        CHECK_MSG(l.size() > 100 && services.size() == 3, "prozor " << i << ": " << l.size() << " emisija");
+        CHECK_MSG(l.size() > 100 && services.size() == serviceCount, "prozor " << i << ": " << l.size() << " emisija");
     }
 }

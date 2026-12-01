@@ -65,6 +65,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private TextView infoNumber, infoName, infoQuality, infoInput, infoClock, infoNowLabel, infoNowTitle,
             infoNowStart, infoNowEnd, infoNext, infoStale;
     private View infoProgressRow;
+    private android.widget.ImageView infoImage;
     private ProgressLine infoProgress;
     private ImageView volumeIcon;
     private TextView volumeValue, digitsNumber, digitsName, noticeIcon, noticeText;
@@ -164,6 +165,8 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         infoNext = findViewById(R.id.info_next);
         infoStale = findViewById(R.id.info_stale);
         infoProgressRow = findViewById(R.id.info_progress_row);
+        infoImage = findViewById(R.id.info_image);
+        ShowImages.rounded(infoImage, 12);
         infoProgress = Ui.progress(this);
         ((FrameLayout) findViewById(R.id.info_progress_slot)).addView(infoProgress,
                 new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
@@ -459,10 +462,12 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             infoNowEnd.setText(hm.format(new Date(nn.now.endUtcMs)));
             infoEvent = nn.now;
             infoEventService = serviceId;
+            ShowImages.load(infoImage, nn.now.imageUrl, true);
             updateInfoProgress();
             infoProgressRow.setVisibility(View.VISIBLE);
         } else {
             infoEvent = null;
+            ShowImages.load(infoImage, null, true);
             infoNowLabel.setVisibility(View.GONE);
             infoNowTitle.setText("Nema podataka o programu");
             infoProgressRow.setVisibility(View.GONE);

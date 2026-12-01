@@ -98,6 +98,17 @@
                 android:textColor="#FFFFFF"
                 android:textSize="64sp" />
 
+            <!-- Slika tekuće emisije (iz EPG-a); sakrivena ako emisija nema sliku -->
+            <ImageView
+                android:id="@+id/info_image"
+                android:layout_width="192dp"
+                android:layout_height="108dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="28dp"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

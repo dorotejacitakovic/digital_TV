@@ -72,3 +72,13 @@ TEST(epg_isoUtcRoundTrip) {
     }
     CHECK(threw);
 }
+
+TEST(epg_keepsShowImage) {
+    EpgManager m;
+    EpgEvent a = ev("a", "ch1", 100, 200);
+    a.image = "http://10.0.2.2:8080/images/ch1.jpg";
+    m.replace({a, ev("b", "ch1", 200, 300)}, 0);
+    m11::NowNext nn = m.nowNext("ch1", 150);
+    CHECK(nn.now && nn.now->image && *nn.now->image == "http://10.0.2.2:8080/images/ch1.jpg");
+    CHECK(nn.next && !nn.next->image); // emisija bez slike
+}

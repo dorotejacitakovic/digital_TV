@@ -145,6 +145,10 @@ public final class TvProviderSync {
                     v.put(TvContract.Programs.COLUMN_CHANNEL_ID, channelId);
                     v.put(TvContract.Programs.COLUMN_TITLE, ev.title);
                     if (ev.description != null) v.put(TvContract.Programs.COLUMN_SHORT_DESCRIPTION, ev.description);
+                    if (ev.imageUrl != null) { // slika emisije u TV vodiču sistema (Live Channels)
+                        v.put(TvContract.Programs.COLUMN_POSTER_ART_URI, ev.imageUrl);
+                        v.put(TvContract.Programs.COLUMN_THUMBNAIL_URI, ev.imageUrl);
+                    }
                     v.put(TvContract.Programs.COLUMN_START_TIME_UTC_MILLIS, ev.startUtcMs);
                     v.put(TvContract.Programs.COLUMN_END_TIME_UTC_MILLIS, ev.endUtcMs);
                     rows.add(v);

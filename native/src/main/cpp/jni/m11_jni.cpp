@@ -379,24 +379,25 @@ JNI_FN(jboolean, nativeIsEpgStale)(JNIEnv *, jclass, jlong h) {
 
 namespace {
 /**
- * Emisije za Javu kao Object[]{String[] (id, serviceId, title, opis|null po emisiji), long[] (početak, kraj po
+ * Emisije za Javu kao Object[]{String[] (id, serviceId, title, opis|null, slika|null po emisiji), long[] (početak, kraj po
  * emisiji)}; null element (nullptr) znači da emisije nema (npr. nema tekuće emisije). Poziva se iz Java niti.
  */
 jobjectArray eventsToJava(JNIEnv *env, const std::vector<const m11::EpgEvent *> &events) {
     jsize n = jsize(events.size());
     jclass strCls = env->FindClass("java/lang/String");
     jclass objCls = env->FindClass("java/lang/Object");
-    jobjectArray strs = env->NewObjectArray(n * 4, strCls, nullptr);
+    jobjectArray strs = env->NewObjectArray(n * 5, strCls, nullptr);
     jlongArray times = env->NewLongArray(n * 2);
     std::vector<jlong> t(size_t(n) * 2, 0);
     for (jsize i = 0; i < n; i++) {
         const m11::EpgEvent *e = events[size_t(i)];
         if (e == nullptr) continue;
         env->PushLocalFrame(8);
-        env->SetObjectArrayElement(strs, i * 4, env->NewStringUTF(e->id.c_str()));
-        env->SetObjectArrayElement(strs, i * 4 + 1, env->NewStringUTF(e->serviceId.c_str()));
-        env->SetObjectArrayElement(strs, i * 4 + 2, env->NewStringUTF(e->title.c_str()));
-        if (e->description) env->SetObjectArrayElement(strs, i * 4 + 3, env->NewStringUTF(e->description->c_str()));
+        env->SetObjectArrayElement(strs, i * 5, env->NewStringUTF(e->id.c_str()));
+        env->SetObjectArrayElement(strs, i * 5 + 1, env->NewStringUTF(e->serviceId.c_str()));
+        env->SetObjectArrayElement(strs, i * 5 + 2, env->NewStringUTF(e->title.c_str()));
+        if (e->description) env->SetObjectArrayElement(strs, i * 5 + 3, env->NewStringUTF(e->description->c_str()));
+        if (e->image) env->SetObjectArrayElement(strs, i * 5 + 4, env->NewStringUTF(e->image->c_str()));
         env->PopLocalFrame(nullptr);
         t[size_t(i) * 2] = e->startUtcMs;
         t[size_t(i) * 2 + 1] = e->endUtcMs;

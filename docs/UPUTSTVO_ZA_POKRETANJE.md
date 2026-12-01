@@ -15,7 +15,7 @@ flowchart LR
     REST["SRV-01 OTT MW REST<br/>port 8080<br/>JSON: servisi + EPG"]
     RTSP["SRV-02 RTSP/RTP<br/>port 8554<br/>MPEG-TS u RTP-u"]
     ADMIN["Admin port 8555<br/>(simulacija prekida)"]
-    MEDIA[("media/*.ts<br/>3 kanala × 3 kvaliteta")]
+    MEDIA[("media/*.ts + slike<br/>8 kanala × 3 kvaliteta")]
     MEDIA --> RTSP
   end
   subgraph EMU["Android TV emulator"]
@@ -110,15 +110,22 @@ Na kraju mora da piše `BUILD SUCCESSFUL`. Testovi sami generišu kratke medije 
 
 ---
 
-## 3. Generisanje test medija
+## 3. Generisanje medija
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1
 ```
 
-- Pravi 9 fajlova u `media\` (3 kanala × LOW/MEDIUM/HIGH, petlja od **10 minuta**), oko **2 GB**. Traje **10–25 minuta**, zavisno od procesora.
-- Za brzu probu (1 minut petlje, za par minuta generisanja):
-  `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Duration 60`
+- Kanali se prave iz stvarnih videa u folderu **`Desktop\videi`** (drugi folder: `-VideoDir "D:\videi"`). Spisak kanala je u
+  **`tools\emisije.properties`**: za svaki kanal naziv, video, slika emisije, naslov i opis emisije.
+- Svaki video postaje jedan kanal (8 kanala) i jedna emisija u programskom vodiču. Kanal emituje svoj video u krug, a emisija
+  u EPG-u traje tačno koliko i video i počinje kad i video, pa vodič uvek pokazuje ono što se zaista gleda.
+- Pravi 24 TS fajla u `media\` (8 kanala × LOW/MEDIUM/HIGH, oko **3,5 GB**) i slike `ch1.jpg … ch8.jpg` (640×360).
+  Traje **15–30 minuta**, zavisno od procesora.
+- Slike emisija REST server služi na `http://…:8080/images/chN.jpg`, a adresa stiže u polju `image` svake emisije u `/api/epg`.
+  Aplikacija ih prikazuje u programskom vodiču, listi kanala, detaljima emisije i info traci, a upisuje ih i u TV vodič sistema.
+- Sintetički test mediji (3 kanala, test slika + ton, bez slika emisija):
+  `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Synthetic` (ili `-Synthetic -Duration 60` za brzu probu)
 - Na kraju se automatski pokreće provera. Mora da piše **`PROVERA MEDIJA: USPEŠNO`**, a izveštaj je u `media\manifest.txt`
   (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-013 i O06.
   Kontrolne sume se upisuju i u `media\SHA256SUMS.txt`, u formatu koji proverava `install.ps1`.
@@ -145,7 +152,7 @@ Log se istovremeno upisuje u `logs\servers_<datum>.log`.
 ### 4.1 Provera sa Windows-a (bez emulatora)
 
 1. **REST** – u browseru otvorite:
-   - <http://127.0.0.1:8080/api/services> → JSON sa 3 kanala i lokatorima `rtsp://10.0.2.2:8554/...`
+   - <http://127.0.0.1:8080/api/services> → JSON sa 8 kanala i lokatorima `rtsp://10.0.2.2:8554/...`
    - <http://127.0.0.1:8080/api/epg?serviceId=ch1> → emisije kanala 1 od pre sat vremena do 24 h unapred
 2. **RTSP/RTP** – pustite tok nezavisnim playerom:
    ```powershell
@@ -239,9 +246,10 @@ adb logcat -s M11:*
 ```
 
 ### 7.3 Šta treba da se desi
-1. Gore desno: „Učitavam kanale…“, zatim **„1  M11 Vesti“** i „Menjam kanal…“.
-2. Za 1–3 s pojavljuje se slika kanala 1 (plava traka „M11 Vesti | MEDIUM 1280x720“) i ton 440 Hz.
-   Dole se na 5 s prikazuje info: kanal, tekuća i sledeća emisija, kvalitet.
+1. Gore desno: „Učitavam kanale…“, zatim **„1  M11 Kviz“** i „Menjam kanal…“.
+2. Za 1–3 s pojavljuje se video kanala 1 (Slagalica) sa tonom.
+   Dole se na 5 s prikazuje info: kanal, slika i naziv tekuće emisije, sledeća emisija, kvalitet.
+   (Sa sintetičkim medijima: plava traka „M11 Vesti | MEDIUM 1280x720“ i ton 440 Hz.)
 3. Gore desno stoji `▶ LIVE   LIVE`, `Gledate: MEDIUM   Izabran: MEDIUM`, `Zvuk: 50`.
 4. U logu redom: `APP: middleware spreman` → `TIF-02: kanali u TV Provider-u` → `TIF-01: onTune` → `SESSION: TUNING` → `RTSP: DESCRIBE … 200` →
    `PLAYER: prepare` → `PLAYER: prvi prikazani kadar` → `SESSION: ACTIVE` → `API: #… TUNE → SUCCESS`.

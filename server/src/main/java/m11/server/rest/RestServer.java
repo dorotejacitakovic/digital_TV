@@ -13,6 +13,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -28,6 +30,7 @@ import java.util.concurrent.Executors;
  * GET /api/services                       lista servisa sa lokatorima po kvalitetu
  * GET /api/services/{id}                  jedan servis (404 ako ne postoji)
  * GET /api/epg?from=ISO&amp;to=ISO[&amp;serviceId=ch1]   emisije u intervalu (podrazumevano: od sada −1 h do +24 h)
+ * GET /images/{fajl}                     slika emisije (JPEG; adresa stiže u polju "image" emisije)
  * GET /api/health                         provera dostupnosti
  * GET /admin/fail?seconds=N               simulira nedostupnost REST-a (503) N sekundi – za FR-043
  * </pre>
@@ -37,14 +40,21 @@ public final class RestServer {
     private final ChannelCatalog catalog;
     private final int port;
     private final String rtspBase;
+    /** Početak simuliranog programa – isti kao kod RTSP servera, da se emisije iz videa poklope sa slikom. */
+    private final long epochMs;
     private HttpServer http;
     private volatile long failUntil = 0;
 
     /** @param rtspBase npr. rtsp://10.0.2.2:8554 (adresa medijskog servera kako je vidi klijent) */
     public RestServer(ChannelCatalog catalog, int port, String rtspBase) {
+        this(catalog, port, rtspBase, EpgGenerator.defaultEpochMs());
+    }
+
+    public RestServer(ChannelCatalog catalog, int port, String rtspBase, long epochMs) {
         this.catalog = catalog;
         this.port = port;
         this.rtspBase = rtspBase;
+        this.epochMs = epochMs;
     }
 
     public void start() throws IOException {
@@ -52,6 +62,7 @@ public final class RestServer {
         http.setExecutor(Executors.newFixedThreadPool(4));
         http.createContext("/api/services", this::services);
         http.createContext("/api/epg", this::epg);
+        http.createContext("/images/", this::image);
         http.createContext("/api/health", ex -> send(ex, 200, "{\"status\":\"ok\"}"));
         http.createContext("/admin/fail", this::adminFail);
         http.start();
@@ -120,10 +131,15 @@ public final class RestServer {
             return;
         }
         String only = q.get("serviceId");
+        // Apsolutna adresa slike, onakva kakvom klijent vidi ovaj server (npr. http://10.0.2.2:8080 iz emulatora).
+        String host = ex.getRequestHeaders().getFirst("Host");
+        String imageBase = "http://" + (host == null || host.isBlank() ? "127.0.0.1:" + port() : host) + "/images/";
         Json j = new Json().beginArray();
         for (Channel c : catalog.channels()) {
             if (only != null && !only.equals(c.id)) continue;
-            List<EpgGenerator.Event> events = EpgGenerator.events(c, from, to);
+            List<EpgGenerator.Event> events = c.showTitle != null
+                    ? EpgGenerator.showEvents(c, catalog.durationSecOf(c) * 1000L, epochMs, from, to)
+                    : EpgGenerator.events(c, from, to);
             for (EpgGenerator.Event e : events) {
                 j.beginObject()
                         .field("id", e.id)
@@ -132,10 +148,33 @@ public final class RestServer {
                         .field("start", e.start.toString())
                         .field("end", e.end.toString());
                 if (e.description != null) j.field("description", e.description);
+                if (e.image != null) j.field("image", imageBase + e.image);
                 j.endObject();
             }
         }
         send(ex, 200, j.endArray().toString());
+    }
+
+    /** Slika emisije; služe se samo slike iz kataloga (nema pristupa ostalim fajlovima). */
+    private void image(HttpExchange ex) throws IOException {
+        if (!get(ex) || failing(ex)) return;
+        String name = ex.getRequestURI().getPath().substring("/images/".length());
+        Path file = null;
+        for (Channel c : catalog.channels()) {
+            if (name.equals(c.image)) file = catalog.mediaDir.resolve(c.image);
+        }
+        if (file == null || !Files.isRegularFile(file)) {
+            send(ex, 404, "{\"error\":\"NOT_FOUND\",\"message\":\"Nepoznata slika\"}");
+            return;
+        }
+        byte[] b = Files.readAllBytes(file);
+        ex.getResponseHeaders().set("Content-Type", "image/jpeg");
+        ex.getResponseHeaders().set("Cache-Control", "max-age=3600");
+        ex.sendResponseHeaders(200, b.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(b);
+        }
+        Log.i(TAG, "GET " + ex.getRequestURI() + " → 200 (" + b.length + " B)");
     }
 
     private void adminFail(HttpExchange ex) throws IOException {

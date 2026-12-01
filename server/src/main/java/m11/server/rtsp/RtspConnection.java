@@ -229,7 +229,7 @@ final class RtspConnection implements Runnable {
         }
         s.touch();
         if (s.streamer == null) {
-            TsStreamer st = new TsStreamer(server.index(s.channel, s.quality), server.clock, s.sink,
+            TsStreamer st = new TsStreamer(server.index(s.channel, s.quality), server.clockFor(s.channel), s.sink,
                     () -> server.inOutage(s.channel.id), s.label());
             s.streamer = st;
             String url = r.uri;

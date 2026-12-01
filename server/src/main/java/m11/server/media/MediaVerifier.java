@@ -41,13 +41,20 @@ public final class MediaVerifier {
         StringBuilder m = new StringBuilder();
         StringBuilder sums = new StringBuilder(); // format sha256sum / install.ps1: "<hash> *<fajl>"
         m.append("# M11 manifest test medija\n");
-        m.append("# Poreklo: sintetički uzorak (FFmpeg lavfi testsrc2 + sine), nije snimak stvarnog multipleksa.\n");
-        m.append("# Trajanje petlje: ").append(cat.durationSec).append(" s, ").append(cat.fps).append(" fps\n\n");
+        boolean fromVideos = cat.channels().stream().anyMatch(c -> c.showTitle != null);
+        m.append(fromVideos
+                ? "# Poreklo: stvarni video snimci (tools/emisije.properties), prekodirani FFmpeg-om; nije snimak stvarnog multipleksa.\n"
+                : "# Poreklo: sintetički uzorak (FFmpeg lavfi testsrc2 + sine), nije snimak stvarnog multipleksa.\n");
+        m.append("# Trajanje petlje: ").append(fromVideos ? "po kanalu (vidi ispod)" : cat.durationSec + " s")
+                .append(", ").append(cat.fps).append(" fps\n\n");
         for (Channel c : cat.channels()) {
             TsFileIndex ref = null;
             for (Quality q : Quality.values()) {
                 Path f = cat.fileFor(c, q);
                 m.append("## ").append(c.id).append(' ').append(q).append(" – ").append(f.getFileName()).append('\n');
+                if (c.showTitle != null) {
+                    m.append("emisija=").append(c.showTitle).append(" petlja=").append(cat.durationSecOf(c)).append(" s\n");
+                }
                 if (!Files.exists(f)) {
                     errors.add(f + " ne postoji");
                     continue;
@@ -65,7 +72,7 @@ public final class MediaVerifier {
                 }
                 if (idx.videoStreamType != 0x1B) errors.add(f.getFileName() + ": video nije H.264 (0x1B)");
                 if (idx.audioStreamType != 0x0F) errors.add(f.getFileName() + ": audio nije AAC ADTS (0x0F)");
-                int expectedKeys = cat.durationSec; // GOP 1 s
+                int expectedKeys = cat.durationSecOf(c); // GOP 1 s
                 if (Math.abs(idx.keyframeCount() - expectedKeys) > 1) {
                     errors.add(f.getFileName() + ": broj ključnih kadrova " + idx.keyframeCount() + ", očekivano ~" + expectedKeys);
                 }
@@ -88,6 +95,7 @@ public final class MediaVerifier {
                 if (probe != null) m.append("ffprobe:\n").append(probe).append('\n');
                 m.append('\n');
             }
+            if (c.image != null && !Files.exists(media.resolve(c.image))) errors.add(c.id + ": nema slike " + c.image);
         }
         if (writeManifest) {
             Files.writeString(media.resolve("manifest.txt"), m.toString(), StandardCharsets.UTF_8);

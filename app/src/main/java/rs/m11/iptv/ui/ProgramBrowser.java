@@ -15,6 +15,7 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -179,6 +180,13 @@ final class ProgramBrowser extends Dialog {
         card.setBackground(Ui.dialogCard(c));
         int pad = Ui.dp(c, 32);
         card.setPadding(pad, pad, pad, Ui.dp(c, 24));
+        if (event.imageUrl != null) {
+            ImageView poster = ShowImages.view(c, 14);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(-1, Ui.dp(c, 180));
+            iLp.bottomMargin = Ui.dp(c, 18);
+            card.addView(poster, iLp);
+            ShowImages.load(poster, event.imageUrl, true);
+        }
         Service svc = serviceById(event.serviceId);
         TextView chan = Ui.text(c, 15, Ui.ACCENT, true);
         chan.setText(svc == null ? "" : svc.number + "  " + Ui.channelName(svc.name));
@@ -358,6 +366,10 @@ final class ProgramBrowser extends Dialog {
         number.setText(Integer.toString(r.service.number));
         number.setGravity(Gravity.CENTER);
         row.addView(number, new LinearLayout.LayoutParams(Ui.dp(c, 56), -2));
+        EpgEvent current = r.nowNext == null ? null : r.nowNext.now;
+        if (current != null && current.imageUrl != null) {
+            row.addView(thumbnail(c, current.imageUrl, 96));
+        }
 
         LinearLayout texts = new LinearLayout(c);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -373,19 +385,19 @@ final class ProgramBrowser extends Dialog {
             top.addView(badge, bLp);
         }
         texts.addView(top);
-        EpgEvent now = r.nowNext == null ? null : r.nowNext.now;
         TextView prog = Ui.text(c, 16, Ui.TEXT2, false);
         prog.setTextColor(Ui.selectable(Ui.TEXT2));
         prog.setSingleLine(true);
         prog.setEllipsize(TextUtils.TruncateAt.END);
-        prog.setText(now == null ? "Nema podataka o programu"
-                : hm.format(new Date(now.startUtcMs)) + " – " + hm.format(new Date(now.endUtcMs)) + "   " + now.title);
+        prog.setText(current == null ? "Nema podataka o programu"
+                : hm.format(new Date(current.startUtcMs)) + " – " + hm.format(new Date(current.endUtcMs)) + "   "
+                + current.title);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(-1, -2);
         pLp.topMargin = Ui.dp(c, 6);
         texts.addView(prog, pLp);
-        if (now != null) {
+        if (current != null) {
             ProgressLine bar = Ui.progress(c);
-            bar.setProgress(Ui.progressOf(now, System.currentTimeMillis()));
+            bar.setProgress(Ui.progressOf(current, System.currentTimeMillis()));
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(Ui.dp(c, 260), -2);
             barLp.topMargin = Ui.dp(c, 4);
             texts.addView(bar, barLp);
@@ -425,6 +437,7 @@ final class ProgramBrowser extends Dialog {
         dLp.topMargin = Ui.dp(c, 4);
         when.addView(date, dLp);
         row.addView(when, new LinearLayout.LayoutParams(Ui.dp(c, 150), -2));
+        if (e.imageUrl != null) row.addView(thumbnail(c, e.imageUrl, 112));
 
         LinearLayout texts = new LinearLayout(c);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -459,5 +472,15 @@ final class ProgramBrowser extends Dialog {
         }
         row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         return row;
+    }
+
+    /** Mala slika emisije 16:9 ispred teksta reda. */
+    private static View thumbnail(Context c, String url, int widthDp) {
+        ImageView img = ShowImages.view(c, 8);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(c, widthDp), Ui.dp(c, widthDp * 9f / 16f));
+        lp.rightMargin = Ui.dp(c, 16);
+        img.setLayoutParams(lp);
+        ShowImages.load(img, url, false);
+        return img;
     }
 }
