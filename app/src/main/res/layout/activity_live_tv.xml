@@ -12,6 +12,13 @@
         android:layout_height="match_parent"
         android:focusable="false" />
 
+    <View
+        android:id="@+id/startup_video_cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:importantForAccessibility="no" />
+
     <!-- Status gore desno, bez okvira: uvek oznaka režima (LIVE / PAUZA / ODLOŽENO sa zaostatkom, promena kanala,
          čekanje slike); promena kvaliteta i nekoliko sekundi posle prelaska na drugi ulaz -->
     <LinearLayout

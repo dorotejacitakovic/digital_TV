@@ -16,6 +16,7 @@ import androidx.media3.common.Tracks;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -70,6 +71,14 @@ public final class ExoPlayerAdapter implements PlayerPort {
     /** Da li je audio trag isključen jer audio izlaz uređaja ne radi ispravno (dijagnostika, tehnički panel). */
     public boolean isAudioDisabled() {
         return audioDisabled;
+    }
+
+    /** Broj prikazanih kadrova tokom aktivne reprodukcije. Poziva se iz glavne niti. */
+    public int playingFrameCount() {
+        DecoderCounters counters = exo.getVideoDecoderCounters();
+        if (!exo.isPlaying() || counters == null) return -1;
+        counters.ensureUpdated();
+        return counters.renderedOutputBufferCount;
     }
 
     public String audioDisabledReason() {

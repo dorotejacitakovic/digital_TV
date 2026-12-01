@@ -1,11 +1,15 @@
 package rs.m11.iptv.ui;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.media.tv.TvView;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -60,6 +64,10 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private final ExecutorService provider = Executors.newSingleThreadExecutor(r -> new Thread(r, "m11-provider"));
     private Middleware mw;
     private TvView tv;
+    private View startupVideoCover;
+    private boolean inputVideoAvailable;
+    private int startupFrameCount = -1;
+    private final Runnable checkStartupFrames = this::revealStartupVideo;
     private View info, tech, notice, digits, volumePanel, statusCard, volumeTrack, volumeFill;
     private TextView statusMode, statusPosition, statusInput, statusQuality;
     private TextView infoNumber, infoName, infoQuality, infoInput, infoClock, infoNowLabel, infoNowTitle,
@@ -80,6 +88,17 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     private ProgramBrowser browser;
     private QualityDialog qualityDialog;
     private String lastRequested;
+    private static final String LAST_CHANNEL = "last_channel_id";
+    private String rememberedChannel;
+    private boolean started;
+    private boolean resumed;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) suspendPlayback();
+            else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) startPlaybackIfAwake();
+        }
+    };
     private boolean firstTuneDone;
     private PlaybackStatus status;
     private String infoServiceShown;
@@ -98,8 +117,10 @@ public final class LiveTvActivity extends Activity implements IptvListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         setContentView(R.layout.activity_live_tv);
         tv = findViewById(R.id.tv_view);
+        startupVideoCover = findViewById(R.id.startup_video_cover);
         bindViews();
         mw = Middleware.get(this, Middleware.kindOf(this, getIntent().getComponent()));
         tv.setCallback(new TvView.TvInputCallback() {
@@ -111,11 +132,14 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
             @Override
             public void onVideoAvailable(String inputId) {
+                inputVideoAvailable = true;
+                revealStartupVideo();
                 mw.diag.i("APP", "TvView: video dostupan");
             }
 
             @Override
             public void onVideoUnavailable(String inputId, int reason) {
+                inputVideoAvailable = false;
                 mw.diag.i("APP", "TvView: video nedostupan, razlog " + reason);
             }
         });
@@ -126,11 +150,52 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         inputUntil = android.os.SystemClock.uptimeMillis() + INPUT_MS;
         renderStartup();
         main.postDelayed(refreshOsd, INPUT_MS + 50);
+        IntentFilter screenEvents = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        screenEvents.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screenReceiver, screenEvents);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        startPlaybackIfAwake();
+    }
+
+    private void startPlaybackIfAwake() {
+        if (started || !resumed || !getSystemService(PowerManager.class).isInteractive()) return;
+        started = true;
+        rememberedChannel = getSharedPreferences("live_tv", MODE_PRIVATE).getString(LAST_CHANNEL, null);
         if (mw.api.state() == IptvApi.State.NEW) {
             mw.api.initialize();
         } else if (!mw.api.getServices().isEmpty()) {
             servicesChanged(mw.api.getServices());
         }
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        suspendPlayback();
+        super.onPause();
+    }
+
+    private void suspendPlayback() {
+        main.removeCallbacks(checkStartupFrames);
+        startupFrameCount = -1;
+        cancelNumberEntry();
+        startupVideoCover.bringToFront();
+        notice.bringToFront();
+        startupVideoCover.setVisibility(View.VISIBLE);
+        tv.setVisibility(View.INVISIBLE);
+        if (!started) return;
+        inputVideoAvailable = false;
+        status = null;
+        started = false;
+        firstTuneDone = false;
+        lastRequested = null;
+        mw.player.setSurface(null);
+        tv.reset();
     }
 
     private void bindViews() {
@@ -207,6 +272,7 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
     @Override
     protected void onDestroy() {
+        unregisterReceiver(screenReceiver);
         if (browser != null) browser.dismiss();
         if (qualityDialog != null) qualityDialog.dismiss();
         main.removeCallbacksAndMessages(null);
@@ -224,9 +290,10 @@ public final class LiveTvActivity extends Activity implements IptvListener {
             mw.provider.syncChannels(services); // TIF-02
             main.post(() -> {
                 if (browser != null) browser.refresh(true);
-                if (!firstTuneDone && !services.isEmpty()) {
+                if (started && !firstTuneDone && !services.isEmpty()) {
                     firstTuneDone = true;
-                    tuneService(services.get(0).id); // FR-006.02: najmanji broj
+                    Service saved = find(rememberedChannel);
+                    tuneService(saved != null ? saved.id : services.get(0).id);
                 }
             });
         });
@@ -264,6 +331,12 @@ public final class LiveTvActivity extends Activity implements IptvListener {
         main.post(() -> {
             PlaybackStatus prev = status;
             status = s;
+            revealStartupVideo();
+            if (started && s.videoAvailable && !s.tuning && !s.signalLost && s.serviceId != null
+                    && s.serviceId.equals(lastRequested) && !s.serviceId.equals(rememberedChannel)) {
+                rememberedChannel = s.serviceId;
+                getSharedPreferences("live_tv", MODE_PRIVATE).edit().putString(LAST_CHANNEL, rememberedChannel).apply();
+            }
             // kratka potvrda: završena promena kvaliteta ili povratak u LIVE (Go LIVE)
             if (prev != null && ((prev.pendingQuality != null && s.pendingQuality == null)
                     || (prev.mode != null && prev.mode != PlaybackMode.LIVE && s.mode == PlaybackMode.LIVE))) {
@@ -638,9 +711,33 @@ public final class LiveTvActivity extends Activity implements IptvListener {
 
     /** Jedna domenska putanja za izbor servisa: TvView → TIF onTune → IptvApi.tune (bez duplog tune-a). */
     private void tuneService(String serviceId) {
+        if (!serviceId.equals(lastRequested)) {
+            inputVideoAvailable = false;
+            startupFrameCount = -1;
+        }
+        if (!started) return;
         lastRequested = serviceId;
+        tv.setVisibility(View.VISIBLE);
         infoServiceShown = null;
         tv.tune(mw.inputId, mw.provider.channelUri(serviceId));
+    }
+
+    private void revealStartupVideo() {
+        main.removeCallbacks(checkStartupFrames);
+        if (startupVideoCover.getVisibility() != View.VISIBLE) return;
+        if (!started || !inputVideoAvailable || lastRequested == null || status == null
+                || !lastRequested.equals(status.serviceId) || !status.videoAvailable
+                || status.tuning || status.signalLost) {
+            startupFrameCount = -1;
+            return;
+        }
+        int frames = mw.player.playingFrameCount();
+        if (status.mode == PlaybackMode.PAUSED || (startupFrameCount >= 0 && frames > startupFrameCount)) {
+            startupVideoCover.setVisibility(View.GONE);
+            return;
+        }
+        startupFrameCount = frames;
+        main.postDelayed(checkStartupFrames, 50);
     }
 
     private void cancelNumberEntry() {
