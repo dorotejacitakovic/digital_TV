@@ -1,0 +1,446 @@
+--------- beginning of main
+11-24 04:00:32.012 I/M11     (28431): C++: libm11native učitan – m11native 0.2 (C++201703, x86_64, clang 21.0)
+11-24 04:00:32.012 I/M11     (28431): APP: nativni middleware m11native 0.2 (C++201703, x86_64, clang 21.0)
+11-24 04:00:33.148 I/M11     (28431): APP: middleware spreman; REST http://10.0.2.2:8080, TV ulaz rs.m11.iptv/.tif.M11TvInputService
+11-24 04:00:33.180 I/M11     (28431): REST: katalog: 8 servisa
+11-24 04:00:33.183 I/M11     (28431): API: #1 INITIALIZE → SUCCESS
+11-24 04:00:33.235 I/M11     (28431): REST: EPG: 37 emisija
+11-24 04:00:33.238 I/M11     (28431): API: #2 REFRESH_EPG → SUCCESS
+11-24 04:00:33.304 I/M11     (28431): TIF-02: kanali u TV Provider-u: novih 0, ažuriranih 8, uklonjenih 0
+11-24 04:00:33.419 I/M11     (28431): TIF-01: nova TIF sesija za rs.m11.iptv/.tif.M11TvInputService
+11-24 04:00:33.440 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/2 → ch1
+11-24 04:00:33.456 I/M11     (28431): SESSION: TUNING → 1 KvizTV (ch1) u MEDIUM (ruta 1)
+11-24 04:00:33.458 I/M11     (28431): PLAYER: jačina playera: 0.5
+11-24 04:00:33.458 I/M11     (28431): PLAYER: jačina iz TIF sesije: 0.5
+11-24 04:00:33.458 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:00:33.489 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch1/medium → 200 OK
+11-24 04:00:33.491 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch1/medium/track0 → 200 OK
+11-24 04:00:33.492 I/M11     (28431): BUF: reset za sesiju 1 (ruta 1, MEDIUM)
+11-24 04:00:33.498 I/M11     (28431): SESSION: RTSP sesija za 1 KvizTV (ch1) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:00:33.502 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch1/medium → 200 OK
+11-24 04:00:33.505 I/M11     (28431): PSI: PAT v0 tsid=1 [program 101 → PMT PID 0x1000]
+11-24 04:00:33.507 I/M11     (28431): PSI: PMT v0 program=101 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:00:33.511 I/M11     (28431): TIF-02: programi u TV Provider-u: 37
+11-24 04:00:33.600 I/M11     (28431): PLAY: STARTING od pozicije 376
+11-24 04:00:33.622 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1935182336 (token 3)
+11-24 04:00:33.703 I/M11     (28431): PLAYER: prvi PES PTS 1935182336, ključni kadar 1935182336
+11-24 04:00:33.817 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:00:33.818 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:00:33.818 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:00:33.818 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:00:33.882 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:00:33.883 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:00:33.883 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:00:33.883 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:00:33.936 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:00:34.002 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:00:34.002 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:00:34.101 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:00:34.102 I/M11     (28431): PLAYER: prvi prikazani kadar (token 3)
+11-24 04:00:34.102 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:00:34.103 I/M11     (28431): SESSION: ACTIVE: 1 KvizTV (ch1) (sesija 1, ruta 1)
+11-24 04:00:34.103 I/M11     (28431): API: #3 TUNE → SUCCESS
+11-24 04:00:34.132 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:00:38.129 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=3901 ms, učitano do=5269 ms, PTS=1935531356, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:00:40.146 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:00:43.132 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=8900 ms, učitano do=10197 ms, PTS=1935981626, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:00:45.166 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:00:45.867 I/M11TEST (28492): === TC-007.06/007.07/028.01/029.04 video, zvuk, LIVE
+11-24 04:00:48.133 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=13906 ms, učitano do=15253 ms, PTS=1936432076, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:00:50.184 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:00:53.134 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=18905 ms, učitano do=20181 ms, PTS=1936882346, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:00:54.146 I/M11TEST (28502): === TC-012.09 info se zatvara posle roka
+11-24 04:00:55.200 I/M11     (28431): PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:00:58.135 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=23839 ms, učitano do=25258 ms, PTS=1937320556, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:00.204 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:01.082 I/M11     (28431): API: #4 VOLUME → SUCCESS
+11-24 04:01:01.098 I/M11     (28431): PLAYER: jačina playera: 0.55
+11-24 04:01:01.098 I/M11     (28431): PLAYER: jačina iz TIF sesije: 0.55
+11-24 04:01:02.749 I/M11     (28431): API: #5 VOLUME → SUCCESS
+11-24 04:01:02.766 I/M11     (28431): PLAYER: jačina playera: 0.5
+11-24 04:01:02.766 I/M11     (28431): PLAYER: jačina iz TIF sesije: 0.5
+11-24 04:01:03.137 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=28815 ms, učitano do=30207 ms, PTS=1937773796, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:05.219 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:05.500 I/M11     (28431): API: #6 VOLUME → SUCCESS
+11-24 04:01:05.515 I/M11     (28431): PLAYER: jačina playera: 0.0
+11-24 04:01:05.516 I/M11     (28431): PLAYER: jačina iz TIF sesije: 0.0
+11-24 04:01:08.138 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=33829 ms, učitano do=35280 ms, PTS=1938220466, jačina=0.0, audio=audio/mp4a-latm
+11-24 04:01:09.890 I/M11     (28431): API: #7 VOLUME → SUCCESS
+11-24 04:01:09.896 I/M11     (28431): PLAYER: jačina playera: 0.5
+11-24 04:01:09.896 I/M11     (28431): PLAYER: jačina iz TIF sesije: 0.5
+11-24 04:01:10.244 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:12.599 I/M11     (28431): PLAY: PAUSED na PTS 1938625646 (ključni kadar na poziciji 12039896, zaostatak 1541 ms)
+11-24 04:01:12.600 I/M11     (28431): API: #8 PAUSE → SUCCESS
+11-24 04:01:12.603 W/M11     (28431): PLAYER: odbačeno video kadrova: 2
+11-24 04:01:13.139 I/M11     (28431): PLAYER: stanje=3 svira=false pozicija=38293 ms, učitano do=39743 ms, PTS=1938628706, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:17.519 I/M11     (28431): PLAY: nastavak od pozicije pauze 12039896, zaostatak 6461 ms → DELAYED
+11-24 04:01:17.521 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:01:17.522 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1938602336 (token 4)
+11-24 04:01:17.547 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:01:17.568 I/M11     (28431): PLAYER: prvi PES PTS 1938602336, ključni kadar 1938602336
+11-24 04:01:17.573 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:17.573 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:17.573 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:17.573 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:17.595 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:01:17.595 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:01:17.595 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:01:17.607 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:01:17.767 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:01:17.768 I/M11     (28431): PLAYER: prvi prikazani kadar (token 4)
+11-24 04:01:17.768 I/M11     (28431): PLAY: prvi kadar → DELAYED
+11-24 04:01:17.769 I/M11     (28431): API: #9 RESUME → SUCCESS
+11-24 04:01:18.140 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=376 ms, učitano do=6181 ms, PTS=1938629066, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:21.342 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:21.781 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:01:21.781 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1939502336 (token 5)
+11-24 04:01:21.792 W/M11     (28431): PLAYER: odbačeno video kadrova: 7
+11-24 04:01:21.800 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:01:21.805 I/M11     (28431): PLAYER: prvi PES PTS 1939502336, ključni kadar 1939502336
+11-24 04:01:21.806 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:21.806 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:21.807 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:21.807 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:21.816 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:01:21.817 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:01:21.817 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:01:21.822 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:01:21.879 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:01:21.880 I/M11     (28431): PLAYER: prvi prikazani kadar (token 5)
+11-24 04:01:21.880 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:01:21.883 I/M11     (28431): API: #10 GO_LIVE → SUCCESS
+11-24 04:01:23.145 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=1111 ms, učitano do=2280 ms, PTS=1939600886, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:27.404 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:28.145 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=6129 ms, učitano do=7210 ms, PTS=1940053766, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:28.551 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/4 → ch3
+11-24 04:01:28.551 I/M11     (28431): SESSION: TUNING → 3 Sport TV (ch3) u MEDIUM (ruta 2)
+11-24 04:01:28.595 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:01:28.613 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch3/medium → 200 OK
+11-24 04:01:28.632 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch3/medium/track0 → 200 OK
+11-24 04:01:28.640 I/M11     (28431): BUF: reset za sesiju 2 (ruta 2, MEDIUM)
+11-24 04:01:28.641 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:01:28.642 I/M11     (28431): SESSION: RTSP sesija za 3 Sport TV (ch3) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:01:28.644 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch1/medium → 200 OK
+11-24 04:01:28.652 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch3/medium → 200 OK
+11-24 04:01:28.655 I/M11     (28431): PSI: PAT v0 tsid=1 [program 103 → PMT PID 0x1000]
+11-24 04:01:28.655 I/M11     (28431): PSI: PMT v0 program=103 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:01:28.703 W/M11     (28431): PLAYER: odbačeno video kadrova: 2
+11-24 04:01:28.711 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:01:28.743 I/M11     (28431): PLAY: STARTING od pozicije 17897036
+11-24 04:01:28.744 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1940128736 (token 8)
+11-24 04:01:28.748 I/M11     (28431): PLAYER: prvi PES PTS 1940128736, ključni kadar 1940128736
+11-24 04:01:28.750 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:28.750 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:28.750 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:28.750 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:28.754 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:28.754 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:01:28.754 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:01:28.754 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:01:28.785 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:01:28.845 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:01:28.845 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:01:28.940 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:01:28.940 I/M11     (28431): PLAYER: prvi prikazani kadar (token 8)
+11-24 04:01:28.941 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:01:28.941 I/M11     (28431): SESSION: ACTIVE: 3 Sport TV (ch3) (sesija 2, ruta 2)
+11-24 04:01:28.941 I/M11     (28431): API: #11 TUNE → SUCCESS
+11-24 04:01:28.951 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:01:33.147 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=4090 ms, učitano do=5183 ms, PTS=1940495036, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:33.427 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:38.148 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=9084 ms, učitano do=10280 ms, PTS=1940945126, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:38.437 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:39.230 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/9 → ch5
+11-24 04:01:39.230 I/M11     (28431): SESSION: TUNING → 5 NatGeo (ch5) u MEDIUM (ruta 3)
+11-24 04:01:39.247 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:01:39.251 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:01:39.253 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch5/medium/track0 → 200 OK
+11-24 04:01:39.253 I/M11     (28431): BUF: reset za sesiju 3 (ruta 3, MEDIUM)
+11-24 04:01:39.254 I/M11     (28431): SESSION: RTSP sesija za 5 NatGeo (ch5) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:01:39.257 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:01:39.263 I/M11     (28431): PSI: PAT v0 tsid=1 [program 105 → PMT PID 0x1000]
+11-24 04:01:39.263 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch3/medium → 200 OK
+11-24 04:01:39.264 I/M11     (28431): PSI: PMT v0 program=105 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:01:39.275 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:01:39.280 W/M11     (28431): PLAYER: odbačeno video kadrova: 1
+11-24 04:01:39.280 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:01:39.355 I/M11     (28431): PLAY: STARTING od pozicije 21872108
+11-24 04:01:39.357 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1941122336 (token 11)
+11-24 04:01:39.365 I/M11     (28431): PLAYER: prvi PES PTS 1941122336, ključni kadar 1941122336
+11-24 04:01:39.367 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:39.367 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:39.367 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:39.367 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:39.371 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:39.371 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:01:39.371 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:01:39.371 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:01:39.406 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:01:39.497 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:01:39.497 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:01:39.562 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:01:39.562 I/M11     (28431): PLAYER: prvi prikazani kadar (token 11)
+11-24 04:01:39.564 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:01:39.564 I/M11     (28431): SESSION: ACTIVE: 5 NatGeo (ch5) (sesija 3, ruta 3)
+11-24 04:01:39.564 I/M11     (28431): API: #12 TUNE → SUCCESS
+11-24 04:01:39.590 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:01:43.151 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=3449 ms, učitano do=4220 ms, PTS=1941432746, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:45.453 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:01:48.152 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=8457 ms, učitano do=9320 ms, PTS=1941874196, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:50.480 I/M11     (28431): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:01:51.040 I/M11     (28431): API: obaveštenje: Nepostojeći broj kanala
+11-24 04:01:53.159 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=13262 ms, učitano do=14280 ms, PTS=1942308446, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:01:55.499 I/M11     (28431): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:01:57.171 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/10 → ch6
+11-24 04:01:57.171 I/M11     (28431): SESSION: TUNING → 6 Animal planet (ch6) u MEDIUM (ruta 4)
+11-24 04:01:57.175 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch6/medium → 200 OK
+11-24 04:01:57.176 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch6/medium/track0 → 200 OK
+11-24 04:01:57.177 I/M11     (28431): BUF: reset za sesiju 4 (ruta 4, MEDIUM)
+11-24 04:01:57.177 I/M11     (28431): SESSION: RTSP sesija za 6 Animal planet (ch6) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:01:57.181 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:01:57.185 I/M11     (28431): PSI: PAT v0 tsid=1 [program 106 → PMT PID 0x1000]
+11-24 04:01:57.186 I/M11     (28431): PSI: PMT v0 program=106 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:01:57.187 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch6/medium → 200 OK
+11-24 04:01:57.187 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:01:57.188 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:01:57.203 W/M11     (28431): PLAYER: odbačeno video kadrova: 4
+11-24 04:01:57.204 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:01:57.279 I/M11     (28431): PLAY: STARTING od pozicije 28275576
+11-24 04:01:57.282 I/M11     (28431): PLAYER: prvi PES PTS 1942742336, ključni kadar 1942742336
+11-24 04:01:57.282 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1942742336 (token 14)
+11-24 04:01:57.286 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:57.286 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:57.286 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:57.286 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:01:57.290 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:01:57.291 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:01:57.291 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:01:57.291 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:01:57.317 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:01:57.375 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:01:57.375 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:01:57.431 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:01:57.431 I/M11     (28431): PLAYER: prvi prikazani kadar (token 14)
+11-24 04:01:57.432 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:01:57.432 I/M11     (28431): SESSION: ACTIVE: 6 Animal planet (ch6) (sesija 4, ruta 4)
+11-24 04:01:57.432 I/M11     (28431): API: #13 TUNE → SUCCESS
+11-24 04:01:57.452 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:01:58.161 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=586 ms, učitano do=1320 ms, PTS=1942795076, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:01.510 I/M11     (28431): PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:02:03.161 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=5589 ms, učitano do=6320 ms, PTS=1943239046, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:06.561 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:02:06.667 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/9 → ch5
+11-24 04:02:06.668 I/M11     (28431): SESSION: TUNING → 5 NatGeo (ch5) u MEDIUM (ruta 5)
+11-24 04:02:06.674 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:02:06.681 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch5/medium/track0 → 200 OK
+11-24 04:02:06.682 I/M11     (28431): BUF: reset za sesiju 5 (ruta 5, MEDIUM)
+11-24 04:02:06.684 I/M11     (28431): SESSION: RTSP sesija za 5 NatGeo (ch5) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:02:06.687 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:02:06.687 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch6/medium → 200 OK
+11-24 04:02:06.688 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:02:06.690 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:02:06.690 I/M11     (28431): PSI: PAT v0 tsid=1 [program 105 → PMT PID 0x1000]
+11-24 04:02:06.700 I/M11     (28431): PSI: PMT v0 program=105 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:02:06.700 W/M11     (28431): PLAYER: odbačeno video kadrova: 1
+11-24 04:02:06.719 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:02:06.788 I/M11     (28431): PLAY: STARTING od pozicije 31629684
+11-24 04:02:06.789 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1943642336 (token 17)
+11-24 04:02:06.792 I/M11     (28431): PLAYER: prvi PES PTS 1943642336, ključni kadar 1943642336
+11-24 04:02:06.865 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:06.866 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:06.866 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:06.866 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:06.872 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:06.872 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:02:06.872 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:02:06.872 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:02:07.083 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:02:07.219 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:02:07.220 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:02:07.713 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:02:07.714 I/M11     (28431): PLAYER: prvi prikazani kadar (token 17)
+11-24 04:02:07.714 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:02:07.714 I/M11     (28431): SESSION: ACTIVE: 5 NatGeo (ch5) (sesija 5, ruta 5)
+11-24 04:02:07.714 I/M11     (28431): API: #14 TUNE → SUCCESS
+11-24 04:02:07.737 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:02:08.164 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=373 ms, učitano do=1287 ms, PTS=1943666816, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:13.166 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=5372 ms, učitano do=6236 ms, PTS=1944122666, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:13.578 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:02:18.178 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=10347 ms, učitano do=11320 ms, PTS=1944566816, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:18.599 I/M11     (28431): PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:02:21.313 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/11 → ch7
+11-24 04:02:21.321 I/M11     (28431): SESSION: TUNING → 7 24Kitchen (ch7) u MEDIUM (ruta 6)
+11-24 04:02:21.321 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:02:21.332 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch7/medium → 200 OK
+11-24 04:02:21.338 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch7/medium/track0 → 200 OK
+11-24 04:02:21.340 I/M11     (28431): BUF: reset za sesiju 6 (ruta 6, MEDIUM)
+11-24 04:02:21.340 I/M11     (28431): SESSION: RTSP sesija za 7 24Kitchen (ch7) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:02:21.343 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch7/medium → 200 OK
+11-24 04:02:21.344 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:02:21.348 I/M11     (28431): PSI: PAT v0 tsid=1 [program 107 → PMT PID 0x1000]
+11-24 04:02:21.354 I/M11     (28431): PSI: PMT v0 program=107 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:02:21.372 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:02:21.386 W/M11     (28431): PLAYER: odbačeno video kadrova: 2
+11-24 04:02:21.391 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:02:21.441 I/M11     (28431): PLAY: STARTING od pozicije 36696472
+11-24 04:02:21.443 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1944902336 (token 20)
+11-24 04:02:21.448 I/M11     (28431): PLAYER: prvi PES PTS 1944902336, ključni kadar 1944902336
+11-24 04:02:21.451 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:21.451 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:21.451 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:21.451 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:21.455 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:21.455 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:02:21.455 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:02:21.455 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:02:21.485 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:02:21.533 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:02:21.533 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:02:21.612 I/M11     (28431): PLAYER: rezolucija videa: 1280x720
+11-24 04:02:21.613 I/M11     (28431): PLAYER: prvi prikazani kadar (token 20)
+11-24 04:02:21.613 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:02:21.614 I/M11     (28431): SESSION: ACTIVE: 7 24Kitchen (ch7) (sesija 6, ruta 6)
+11-24 04:02:21.615 I/M11     (28431): API: #15 TUNE → SUCCESS
+11-24 04:02:21.652 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:02:23.200 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=1386 ms, učitano do=2231 ms, PTS=1945023476, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:25.658 I/M11     (28431): PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:02:28.201 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=6413 ms, učitano do=7265 ms, PTS=1945470596, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:30.670 I/M11     (28431): PLAYER: brzina reprodukcije 1.01× realnog vremena, greške audio izlaza: 0
+11-24 04:02:33.202 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=11344 ms, učitano do=12320 ms, PTS=1945923296, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:34.182 I/M11     (28431): BUF: kandidat HIGH (ruta 7) – priprema, postojeći sadržaj se čuva
+11-24 04:02:34.182 I/M11     (28431): SESSION: SWITCHING_QUALITY → HIGH (kandidat ruta 7)
+11-24 04:02:34.193 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch7/high → 200 OK
+11-24 04:02:34.199 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch7/high/track0 → 200 OK
+11-24 04:02:34.203 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch7/high → 200 OK
+11-24 04:02:34.257 I/M11     (28431): BUF: prelaz na HIGH zakazan na ključnom kadru PTS 1946162336 (poslednji upisani 1946111936)
+11-24 04:02:34.785 I/M11     (28431): BUF: granica kvaliteta G na 41073300: HIGH od PTS 1946162336
+11-24 04:02:34.786 I/M11     (28431): SESSION: kvalitet potvrđen: HIGH (ruta 7)
+11-24 04:02:34.786 I/M11     (28431): API: #16 SET_QUALITY → SUCCESS
+11-24 04:02:34.790 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch7/medium → 200 OK
+11-24 04:02:34.868 I/M11     (28431): PSI: PAT v0 tsid=1 [program 107 → PMT PID 0x1000]
+11-24 04:02:34.868 I/M11     (28431): PSI: PMT v0 program=107 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:02:35.742 I/M11     (28431): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:02:35.795 I/M11     (28431): PLAYER: rezolucija videa: 1920x1080
+11-24 04:02:38.204 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=16342 ms, učitano do=17249 ms, PTS=1946366726, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:40.782 I/M11     (28431): PLAYER: brzina reprodukcije 1.01× realnog vremena, greške audio izlaza: 0
+11-24 04:02:43.207 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=21248 ms, učitano do=22305 ms, PTS=1946808086, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:45.804 I/M11     (28431): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:02:46.722 I/M11TEST (28762): === TC-041.09 osvezavanje panela posle promene kanala
+11-24 04:02:46.815 I/M11     (28431): TIF-01: onTune content://android.media.tv/channel/12 → ch8
+11-24 04:02:46.815 I/M11     (28431): SESSION: TUNING → 8 Apple TV (ch8) u HIGH (ruta 8)
+11-24 04:02:46.832 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch8/high → 200 OK
+11-24 04:02:46.837 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch8/high/track0 → 200 OK
+11-24 04:02:46.839 I/M11     (28431): BUF: reset za sesiju 7 (ruta 8, HIGH)
+11-24 04:02:46.839 I/M11     (28431): SESSION: RTSP sesija za 8 Apple TV (ch8) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:02:46.843 I/M11     (28431): APP: TvView: video nedostupan, razlog 1
+11-24 04:02:46.848 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch8/high → 200 OK
+11-24 04:02:46.850 I/M11     (28431): PSI: PAT v0 tsid=1 [program 108 → PMT PID 0x1000]
+11-24 04:02:46.852 I/M11     (28431): PSI: PMT v0 program=108 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:02:46.872 I/M11     (28431): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:02:46.882 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch7/high → 200 OK
+11-24 04:02:46.902 W/M11     (28431): PLAYER: odbačeno video kadrova: 3
+11-24 04:02:46.907 I/M11     (28431): PLAYER: rezolucija videa: 0x0
+11-24 04:02:46.940 I/M11     (28431): PLAY: STARTING od pozicije 48875676
+11-24 04:02:46.941 I/M11     (28431): PLAYER: prepare od ključnog kadra PTS 1947242336 (token 23)
+11-24 04:02:46.944 I/M11     (28431): PLAYER: prvi PES PTS 1947242336, ključni kadar 1947242336
+11-24 04:02:46.950 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:46.950 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:46.950 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:46.950 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:02:46.954 I/M11     (28431): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:02:46.955 I/M11     (28431): PLAYER: AUDIO trag: izabran
+11-24 04:02:46.955 I/M11     (28431): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:02:46.955 I/M11     (28431): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:02:46.985 I/M11     (28431): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:02:47.037 I/M11     (28431): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:02:47.037 I/M11     (28431): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:02:47.132 I/M11     (28431): PLAYER: rezolucija videa: 1920x1080
+11-24 04:02:47.132 I/M11     (28431): PLAYER: prvi prikazani kadar (token 23)
+11-24 04:02:47.132 I/M11     (28431): PLAY: prvi kadar → LIVE
+11-24 04:02:47.132 I/M11     (28431): SESSION: ACTIVE: 8 Apple TV (ch8) (sesija 7, ruta 8)
+11-24 04:02:47.132 I/M11     (28431): API: #17 TUNE → SUCCESS
+11-24 04:02:47.150 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:02:48.207 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=787 ms, učitano do=1220 ms, PTS=1947299036, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:51.818 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:02:53.208 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=5804 ms, učitano do=6297 ms, PTS=1947760916, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:02:56.824 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:02:58.209 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=10729 ms, učitano do=11360 ms, PTS=1948201736, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:01.843 I/M11     (28431): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:03:02.943 I/M11TEST (28803): === TC-044.01/044.02 obavestenje nema signala i uklanjanje
+11-24 04:03:03.211 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=15731 ms, učitano do=16303 ms, PTS=1948649306, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:03.986 W/M11     (28431): PLAYER: odbačeno video kadrova: 5
+11-24 04:03:06.591 W/M11     (28431): RTP: ruta 8: nema RTP paketa 3127 ms – prekid prijema
+11-24 04:03:06.592 W/M11     (28431): SESSION: RECOVERING: prekid prijema na ruti 8
+11-24 04:03:06.592 I/M11     (28431): API: obaveštenje: Nema signala – pokušavam ponovo
+11-24 04:03:06.613 I/M11     (28431): APP: TvView: video nedostupan, razlog 2
+11-24 04:03:08.229 I/M11     (28431): PLAYER: stanje=2 svira=false pozicija=16508 ms, učitano do=16640 ms, PTS=1948728056, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:08.593 I/M11     (28431): SESSION: ponovno povezivanje: 8 Apple TV (ch8) HIGH (ruta 9)
+11-24 04:03:08.634 I/M11     (28431): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch8/high → 200 OK
+11-24 04:03:08.637 I/M11     (28431): RTSP: SETUP rtsp://10.0.2.2:8554/ch8/high/track0 → 200 OK
+11-24 04:03:08.638 I/M11     (28431): BUF: nastavak sesije rutom 9 (HIGH) od 59799792
+11-24 04:03:08.642 I/M11     (28431): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch8/high → 200 OK
+11-24 04:03:08.642 I/M11     (28431): RTSP: PLAY rtsp://10.0.2.2:8554/ch8/high → 200 OK
+11-24 04:03:11.542 I/M11     (28431): SESSION: prijem obnovljen → ACTIVE
+11-24 04:03:11.588 I/M11     (28431): APP: TvView: video dostupan
+11-24 04:03:11.604 I/M11     (28431): PSI: PAT v0 tsid=1 [program 108 → PMT PID 0x1000]
+11-24 04:03:11.605 I/M11     (28431): PSI: PMT v0 program=108 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:03:11.638 E/M11     (28431): PLAYER: audio izlaz (AudioTrack) greška: androidx.media3.exoplayer.audio.AudioSink$UnexpectedDiscontinuityException: Unexpected audio track timestamp discontinuity: expected 1000016687020, got 1000024644356
+11-24 04:03:13.229 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=25807 ms, učitano do=26329 ms, PTS=1949560376, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:14.869 I/M11     (28431): PLAYER: brzina reprodukcije 2.57× realnog vremena, greške audio izlaza: 1
+11-24 04:03:18.231 I/M11     (28431): PLAYER: stanje=3 svira=true pozicija=30813 ms, učitano do=31385 ms, PTS=1950010736, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:19.887 I/M11     (28431): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:03:21.186 I/M11TEST (28811): === TC-043.01 REST nedostupan
+11-24 04:03:23.180 I/M11     (28841): C++: libm11native učitan – m11native 0.2 (C++201703, x86_64, clang 21.0)
+11-24 04:03:23.180 I/M11     (28841): APP: nativni middleware m11native 0.2 (C++201703, x86_64, clang 21.0)
+11-24 04:03:23.595 I/M11     (28841): APP: middleware spreman; REST http://10.0.2.2:8080, TV ulaz rs.m11.iptv/.tif.M11TvInputService
+11-24 04:03:23.625 W/M11     (28841): API: katalog nije dostupan: REST /api/services → HTTP 503
+11-24 04:03:23.626 I/M11     (28841): API: obaveštenje: Servisni podaci nisu dostupni – pokušavam ponovo
+11-24 04:03:23.628 I/M11     (28841): API: #1 INITIALIZE → FAILED (NETWORK_ERROR)
+11-24 04:03:28.679 W/M11     (28841): API: katalog nije dostupan: REST /api/services → HTTP 503
+11-24 04:03:28.679 I/M11     (28841): API: #2 INITIALIZE → FAILED (NETWORK_ERROR)
+11-24 04:03:33.685 W/M11     (28841): API: katalog nije dostupan: REST /api/services → HTTP 503
+11-24 04:03:33.690 I/M11     (28841): API: #3 INITIALIZE → FAILED (NETWORK_ERROR)
+11-24 04:03:38.702 W/M11     (28841): API: katalog nije dostupan: REST /api/services → HTTP 503
+11-24 04:03:38.702 I/M11     (28841): API: #4 INITIALIZE → FAILED (NETWORK_ERROR)
+11-24 04:03:43.744 I/M11     (28841): REST: katalog: 8 servisa
+11-24 04:03:43.745 I/M11     (28841): API: #5 INITIALIZE → SUCCESS
+11-24 04:03:43.835 I/M11     (28841): REST: EPG: 37 emisija
+11-24 04:03:43.836 I/M11     (28841): API: #6 REFRESH_EPG → SUCCESS
+11-24 04:03:43.932 I/M11     (28841): TIF-02: kanali u TV Provider-u: novih 0, ažuriranih 8, uklonjenih 0
+11-24 04:03:44.048 I/M11     (28841): TIF-02: programi u TV Provider-u: 37
+11-24 04:03:44.095 I/M11     (28841): TIF-01: nova TIF sesija za rs.m11.iptv/.tif.M11TvInputService
+11-24 04:03:44.129 I/M11     (28841): TIF-01: onTune content://android.media.tv/channel/12 → ch8
+11-24 04:03:44.136 I/M11     (28841): SESSION: TUNING → 8 Apple TV (ch8) u MEDIUM (ruta 1)
+11-24 04:03:44.138 I/M11     (28841): PLAYER: jačina playera: 0.5
+11-24 04:03:44.138 I/M11     (28841): PLAYER: jačina iz TIF sesije: 0.5
+11-24 04:03:44.139 I/M11     (28841): APP: TvView: video nedostupan, razlog 1
+11-24 04:03:44.141 I/M11     (28841): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch8/medium → 200 OK
+11-24 04:03:44.142 I/M11     (28841): RTSP: SETUP rtsp://10.0.2.2:8554/ch8/medium/track0 → 200 OK
+11-24 04:03:44.143 I/M11     (28841): BUF: reset za sesiju 1 (ruta 1, MEDIUM)
+11-24 04:03:44.148 I/M11     (28841): SESSION: RTSP sesija za 8 Apple TV (ch8) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:03:44.150 I/M11     (28841): RTSP: PLAY rtsp://10.0.2.2:8554/ch8/medium → 200 OK
+11-24 04:03:44.155 I/M11     (28841): PSI: PAT v0 tsid=1 [program 108 → PMT PID 0x1000]
+11-24 04:03:44.159 I/M11     (28841): PSI: PMT v0 program=108 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:03:44.251 I/M11     (28841): PLAY: STARTING od pozicije 376
+11-24 04:03:44.290 I/M11     (28841): PLAYER: prepare od ključnog kadra PTS 1952372336 (token 3)
+11-24 04:03:44.401 I/M11     (28841): PLAYER: prvi PES PTS 1952372336, ključni kadar 1952372336
+11-24 04:03:44.511 I/M11     (28841): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:03:44.512 I/M11     (28841): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:03:44.512 I/M11     (28841): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:03:44.512 I/M11     (28841): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:03:44.555 I/M11     (28841): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:03:44.555 I/M11     (28841): PLAYER: AUDIO trag: izabran
+11-24 04:03:44.555 I/M11     (28841): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:03:44.555 I/M11     (28841): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:03:44.631 I/M11     (28841): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:03:44.719 I/M11     (28841): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:03:44.720 I/M11     (28841): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:03:45.257 I/M11     (28841): PLAYER: rezolucija videa: 1280x720
+11-24 04:03:45.265 I/M11     (28841): PLAYER: prvi prikazani kadar (token 3)
+11-24 04:03:45.269 I/M11     (28841): PLAY: prvi kadar → LIVE
+11-24 04:03:45.269 I/M11     (28841): SESSION: ACTIVE: 8 Apple TV (ch8) (sesija 1, ruta 1)
+11-24 04:03:45.269 I/M11     (28841): API: #7 TUNE → SUCCESS
+11-24 04:03:45.288 I/M11     (28841): APP: TvView: video dostupan
+11-24 04:03:48.580 I/M11     (28841): PLAYER: stanje=3 svira=true pozicija=3281 ms, učitano do=4657 ms, PTS=1952658896, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:03:50.858 I/M11     (28841): PLAYER: brzina reprodukcije 0.98× realnog vremena, greške audio izlaza: 0
+11-24 04:03:51.400 I/M11TEST (28895): === kraj

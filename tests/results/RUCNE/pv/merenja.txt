@@ -1,0 +1,13 @@
+== NFR-002/003 stabilan LIVE po kvalitetu (60 s svaki)
+kvalitet idx 0: brzina reprodukcije 1.00× brzina reprodukcije 0.99× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 0.97× brzina reprodukcije 1.00× brzina reprodukcije 0.98× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00×  | audio greške: greške audio izlaza: 0  | underrun: 0 | gubitak/prekid: 0 | gledate: 
+kvalitet idx 2: brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 0.99× brzina reprodukcije 1.00× brzina reprodukcije 0.99× brzina reprodukcije 1.01× brzina reprodukcije 0.99× brzina reprodukcije 1.00×  | audio greške: greške audio izlaza: 0  | underrun: 0 | gubitak/prekid: 0 | gledate: 
+kvalitet idx 1: brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.04× brzina reprodukcije 1.00× brzina reprodukcije 1.00× brzina reprodukcije 1.00×  | audio greške: greške audio izlaza: 0 greške audio izlaza: 1  | underrun: 0 | gubitak/prekid: 0 | gledate: 
+== NFR-004 resursi: 12 promena kanala + 2 promene kvaliteta
+pocetak: niti 44, RTSP sesija 1
+posle: niti 48, RTSP sesija 1
+== NFR-001 odziv fokusa dok traje promena kanala
+== TR-005 parser dobija TS tokom pauze
+padovi/ANR: 0
+idx 0 → ch6/low 
+idx 2 → ch6/high 
+idx 1 → ch6/medium 

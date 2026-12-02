@@ -1,0 +1,59 @@
+--------- beginning of main
+11-24 04:14:34.139 I/M11     (29442): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:14:34.149 I/M11     (29442): TIF-01: onTune content://android.media.tv/channel/10 → ch6
+11-24 04:14:34.149 I/M11     (29442): SESSION: TUNING → 6 Animal planet (ch6) u MEDIUM (ruta 19)
+11-24 04:14:34.164 I/M11     (29442): RTSP: DESCRIBE rtsp://10.0.2.2:8554/ch6/medium → 200 OK
+11-24 04:14:34.166 I/M11     (29442): RTSP: SETUP rtsp://10.0.2.2:8554/ch6/medium/track0 → 200 OK
+11-24 04:14:34.166 I/M11     (29442): BUF: reset za sesiju 14 (ruta 19, MEDIUM)
+11-24 04:14:34.166 I/M11     (29442): SESSION: RTSP sesija za 6 Animal planet (ch6) pokrenuta; čeka se reproduktivna pozicija
+11-24 04:14:34.167 I/M11     (29442): RTSP: TEARDOWN rtsp://10.0.2.2:8554/ch5/medium → 200 OK
+11-24 04:14:34.168 I/M11     (29442): APP: TvView: video nedostupan, razlog 1
+11-24 04:14:34.169 I/M11     (29442): RTSP: PLAY rtsp://10.0.2.2:8554/ch6/medium → 200 OK
+11-24 04:14:34.175 I/M11     (29442): PSI: PAT v0 tsid=1 [program 106 → PMT PID 0x1000]
+11-24 04:14:34.179 I/M11     (29442): PSI: PMT v0 program=106 PMT PID 0x1000 PCR PID 0x0100 [PID 0x0100 VIDEO (stream_type 0x1B, H.264/AVC), PID 0x0101 AUDIO (stream_type 0x0F, AAC (ADTS))]
+11-24 04:14:34.189 I/M11     (29442): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:14:34.194 W/M11     (29442): PLAYER: odbačeno video kadrova: 1
+11-24 04:14:34.206 I/M11     (29442): PLAYER: rezolucija videa: 0x0
+11-24 04:14:34.268 I/M11     (29442): PLAY: STARTING od pozicije 109528988
+11-24 04:14:34.271 I/M11     (29442): PLAYER: prepare od ključnog kadra PTS 2010872336 (token 42)
+11-24 04:14:34.273 I/M11     (29442): PLAYER: prvi PES PTS 2010872336, ključni kadar 2010872336
+11-24 04:14:34.275 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:14:34.275 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:14:34.276 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:14:34.276 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:14:34.281 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:14:34.282 I/M11     (29442): PLAYER: AUDIO trag: izabran
+11-24 04:14:34.282 I/M11     (29442): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:14:34.282 I/M11     (29442): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:14:34.314 I/M11     (29442): PLAYER: video dekoder: c2.android.avc.decoder
+11-24 04:14:34.480 I/M11     (29442): PLAYER: audio dekoder: c2.android.aac.decoder
+11-24 04:14:34.481 I/M11     (29442): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:14:34.590 I/M11     (29442): PLAYER: rezolucija videa: 1280x720
+11-24 04:14:34.593 I/M11     (29442): PLAYER: prvi prikazani kadar (token 42)
+11-24 04:14:34.596 I/M11     (29442): PLAY: prvi kadar → LIVE
+11-24 04:14:34.597 I/M11     (29442): SESSION: ACTIVE: 6 Animal planet (ch6) (sesija 14, ruta 19)
+11-24 04:14:34.597 I/M11     (29442): API: #21 TUNE → SUCCESS
+11-24 04:14:34.616 I/M11     (29442): APP: TvView: video dostupan
+11-24 04:14:37.380 I/M11     (29442): PLAYER: stanje=3 svira=true pozicija=2702 ms, učitano do=3431 ms, PTS=2011109396, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:14:40.147 I/M11     (29442): PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:14:42.381 I/M11     (29442): PLAYER: stanje=3 svira=true pozicija=7700 ms, učitano do=8520 ms, PTS=2011556516, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:14:43.233 I/M11     (29442): PLAY: PAUSED na PTS 2011633016 (ključni kadar na poziciji 112324360, zaostatak 988 ms)
+11-24 04:14:43.234 I/M11     (29442): API: #22 PAUSE → SUCCESS
+11-24 04:14:47.382 I/M11     (29442): PLAYER: stanje=3 svira=false pozicija=8562 ms, učitano do=13440 ms, PTS=2011642916, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:14:52.384 I/M11     (29442): PLAYER: stanje=3 svira=false pozicija=8562 ms, učitano do=15335 ms, PTS=2011642916, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:14:52.929 I/M11     (29442): PLAYER: AUDIO trag: NE POSTOJI u toku koji player čita
+11-24 04:14:52.929 I/M11     (29442): PLAYER: prepare od ključnog kadra PTS 2012582336 (token 43)
+11-24 04:14:52.940 I/M11     (29442): PLAYER: rezolucija videa: 0x0
+11-24 04:14:52.947 I/M11     (29442): PLAYER: prvi PES PTS 2012582336, ključni kadar 2012582336
+11-24 04:14:52.949 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:14:52.949 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:14:52.949 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): c2.android.avc.decoder c2.goldfish.h264.decoder
+11-24 04:14:52.949 I/M11     (29442): PLAYER: dekoderi za video/avc (redosled): 
+11-24 04:14:52.954 I/M11     (29442): PLAYER: AUDIO trag: izabran
+11-24 04:14:52.954 I/M11     (29442): PLAYER: track VIDEO: video/avc izabran=true podržan=true
+11-24 04:14:52.954 I/M11     (29442): PLAYER: track AUDIO: audio/mp4a-latm izabran=true podržan=true
+11-24 04:14:52.972 I/M11     (29442): PLAYER: audio format: audio/mp4a-latm 48000 Hz, 2 kan.
+11-24 04:14:53.016 I/M11     (29442): PLAYER: rezolucija videa: 1280x720
+11-24 04:14:53.017 I/M11     (29442): PLAYER: prvi prikazani kadar (token 43)
+11-24 04:14:53.017 I/M11     (29442): PLAY: prvi kadar → LIVE
+11-24 04:14:53.018 I/M11     (29442): API: #23 GO_LIVE → SUCCESS

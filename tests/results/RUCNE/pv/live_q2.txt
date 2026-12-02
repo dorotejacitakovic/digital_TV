@@ -1,0 +1,25 @@
+--------- beginning of main
+11-24 04:10:53.445 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:10:57.171 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=98473 ms, učitano do=100280 ms, PTS=1991204906, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:10:58.451 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:02.175 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=103472 ms, učitano do=105263 ms, PTS=1991652476, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:03.469 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:07.177 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=108473 ms, učitano do=110320 ms, PTS=1992097706, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:08.474 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:12.212 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=113507 ms, učitano do=115269 ms, PTS=1992549866, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:13.487 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:17.213 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=118518 ms, učitano do=120360 ms, PTS=1993002476, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:18.498 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:22.220 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=123446 ms, učitano do=125274 ms, PTS=1993444646, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:23.502 29442 29442 I M11     : PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:11:27.221 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=128466 ms, učitano do=130309 ms, PTS=1993900316, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:28.529 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:32.224 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=133467 ms, učitano do=135360 ms, PTS=1994352026, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:33.539 29442 29442 I M11     : PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:11:37.226 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=138472 ms, učitano do=140314 ms, PTS=1994801306, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:38.546 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.01× realnog vremena, greške audio izlaza: 0
+11-24 04:11:42.229 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=143407 ms, učitano do=145360 ms, PTS=1995246176, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:43.562 29442 29442 I M11     : PLAYER: brzina reprodukcije 0.99× realnog vremena, greške audio izlaza: 0
+11-24 04:11:47.231 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=148401 ms, učitano do=150341 ms, PTS=1995695996, jačina=0.5, audio=audio/mp4a-latm
+11-24 04:11:48.568 29442 29442 I M11     : PLAYER: brzina reprodukcije 1.00× realnog vremena, greške audio izlaza: 0
+11-24 04:11:52.233 29442 29442 I M11     : PLAYER: stanje=3 svira=true pozicija=153403 ms, učitano do=155360 ms, PTS=1996143296, jačina=0.5, audio=audio/mp4a-latm
