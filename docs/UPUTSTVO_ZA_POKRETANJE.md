@@ -128,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1
   `powershell -ExecutionPolicy Bypass -File tools\generate-media.ps1 -Synthetic` (ili `-Synthetic -Duration 60` za brzu probu)
 - Na kraju se automatski pokreće provera. Mora da piše **`PROVERA MEDIJA: USPEŠNO`**, a izveštaj je u `media\manifest.txt`
   (SHA-256, PID-ovi, broj ključnih kadrova, usklađenost LOW/MEDIUM/HIGH, ffprobe izlaz). Taj izveštaj je dokaz za TR-013 i O06.
-  Kontrolne sume se upisuju i u `media\SHA256SUMS.txt`, u formatu koji proverava `install.ps1`.
+  Kontrolne sume se upisuju i u `media\SHA256SUMS.txt` (format `sha256sum`), za proveru preuzetog paketa medija.
 - Ako FFmpeg nije u Path-u: `... generate-media.ps1 -Ffmpeg "C:\ffmpeg\bin\ffmpeg.exe"`.
 
 ---
@@ -142,10 +142,14 @@ cd C:\m11\digital_TV
 powershell -ExecutionPolicy Bypass -File tools\start-servers.ps1
 ```
 
-Serveri se mogu pokrenuti i odvojeno, svaki u svom prozoru (D07; ovako ih poziva `install.ps1` iz uputstva za instalaciju v0.1):
-`server\rest\start.ps1` (SRV-01) i `server\media\start.ps1` (SRV-02).
+Instalacija od nule (build, instalacija APK-a i pokretanje servera jednom komandom) opisana je u `docs\UPUTSTVO_ZA_INSTALACIJU.md` i radi se skriptom `install.ps1` iz korena projekta.
+
+Serveri se mogu pokrenuti i odvojeno, svaki u svom prozoru (D07):
+`server\rest\start.ps1` (SRV-01) i `server\media\start.ps1` (SRV-02). Ako RTSP server ne radi na portu 8554, isti port prosledite i REST serveru (`-RtspPort 8564`), jer REST u lokatorima vraća taj port.
 
 Treba da vidite spisak kanala i linije `RTSP server sluša na portu 8554` i `OTT MW REST server sluša na portu 8080`.
+
+**Port 8554 i emulator:** emulator pokrenut iz Android Studija zauzima 8554 za svoj gRPC kanal ako je slobodan. Tada `start-servers.ps1` ispisuje upozorenje i RTSP server pokreće na prvom slobodnom portu od 8564 naviše (ili na portu zadatom sa `-RtspPort`). Aplikacija adrese tokova dobija od REST servera, pa radi bez izmena; u primerima ispod tada umesto 8554 koristite port iz upozorenja.
 Ako Windows Defender Firewall pita za dozvolu za Javu, izaberite **Private networks → Allow**.
 Log se istovremeno upisuje u `logs\servers_<datum>.log`.
 
@@ -322,7 +326,7 @@ C++ ulazom (paritet, rezultat u `native\build\outputs\androidTest-results\`).
 | `'gradlew.bat' is not recognized` | Niste u folderu projekta: `cd C:\m11\digital_TV`. |
 | `JAVA_HOME is not set` / `java not found` | Ponovite 1.2 (JAVA_HOME na `...\Android Studio\jbr`) i otvorite novi prozor. |
 | `Nema kataloga ... channels.properties` | Niste generisali medije (korak 3). |
-| `Address already in use` / `BindException` | Serveri već rade u drugom prozoru, ili je port zauzet. Zatvorite stari prozor ili proverite: `netstat -ano \| findstr 8554`. |
+| `Address already in use` / `BindException` | Serveri već rade u drugom prozoru, ili je port zauzet. `start-servers.ps1` pre pokretanja proverava portove 8080, 8554 i 8555 i javlja koji proces ih drži; za 8554 (emulator) sam bira drugi RTSP port. Ručna provera: `netstat -ano \| findstr 8554`. |
 | ffplay radi, a emulator ne dobija odgovor | Koristite `10.0.2.2`, ne `127.0.0.1`. Proverite da li Firewall blokira Javu (*Windows Security → Firewall → Allow an app*). |
 | `FFmpeg nije uspeo` | Pogledajte `media\logs\ffmpeg_*.log`. Za problem sa fontom: `-Font "C:/Windows/Fonts/arial.ttf"`. |
 | Emulator je veoma spor ili se ne pokreće | Uključite Windows Hypervisor Platform (1.4); u AVD podešavanjima *Graphics: Hardware*. |
