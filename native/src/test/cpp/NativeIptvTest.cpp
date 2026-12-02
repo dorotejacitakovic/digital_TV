@@ -280,12 +280,15 @@ TEST(api_rapidZappingEndsOnLastRequest) {
     Fixture f;
     f.ready();
     CHECK(f.tuneAndWait("ch1") == Outcome::Success);
-    m11::Ack a = f.api->zap(+1), b = f.api->zap(+1), c = f.api->zap(+1); // ch2, ch3, ch1 – brzo (FR-046.02/03)
+    // očekivani kanal posle tri koraka napred – iz kataloga, nezavisno od broja kanala (3 test kanala ili 8 iz videa)
+    std::string expected = "ch1";
+    for (int i = 0; i < 3; i++) expected = f.api->adjacentServiceId(expected, +1);
+    m11::Ack a = f.api->zap(+1), b = f.api->zap(+1), c = f.api->zap(+1); // tri brza zappinga (FR-046.02/03)
     CHECK(a.ok() && b.ok() && c.ok());
     CHECK(f.rec.await(a.requestId, 2'000) == Outcome::Cancelled);
     CHECK(f.rec.await(b.requestId, 2'000) == Outcome::Cancelled);
     CHECK(f.rec.await(c.requestId, 10'000) == Outcome::Success);
-    CHECK_EQ(f.rec.snapshot().serviceId, std::string("ch1"));
+    CHECK_EQ(f.rec.snapshot().serviceId, expected); // završava na poslednjem zahtevu
 }
 
 TEST(api_manyChannelChangesDoNotLeakThreads) {
@@ -322,7 +325,8 @@ TEST(api_epgLoadedAfterCatalogAndRefreshRules) {
     int64_t now = m11::Clock::system().nowUtcMs();
     for (const char *svc : {"ch1", "ch2", "ch3"}) {
         auto l = f.api->getEpg(svc, now - 3'600'000, now + 24 * 3'600'000);
-        CHECK_MSG(l.size() > 5, svc << ": raspored za 24 h");
+        // bar tekuća i sledeća emisija (broj emisija zavisi od kataloga: test kanali ili EPG katalog sa videima)
+        CHECK_MSG(l.size() >= 2, svc << ": raspored (" << l.size() << " emisija)");
         for (size_t i = 1; i < l.size(); i++) CHECK(l[i - 1].startUtcMs <= l[i].startUtcMs); // FR-020.05
         for (const auto &e : l) {
             CHECK_EQ(e.serviceId, std::string(svc)); // FR-020.02

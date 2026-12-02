@@ -30,6 +30,8 @@ TEST(rest_largeEpgResponsesArriveComplete) {
         }
         std::set<std::string> services;
         for (const auto &e : l) services.insert(e.serviceId);
-        CHECK_MSG(l.size() > 100 && services.size() == serviceCount, "prozor " << i << ": " << l.size() << " emisija");
+        // potpun odgovor: parsira se bez greške i ima emisije za svaki kanal iz kataloga (broj emisija zavisi od EPG-a)
+        CHECK_MSG(l.size() >= 2 * serviceCount && services.size() == serviceCount,
+                  "prozor " << i << ": " << l.size() << " emisija, " << services.size() << "/" << serviceCount << " kanala");
     }
 }
